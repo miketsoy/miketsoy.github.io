@@ -33,6 +33,7 @@ h2{margin:0;font-size:13px;font-weight:700;color:#c9d6ea;text-transform:uppercas
 .chip.busy{border-color:rgba(56,189,248,.5);background:rgba(56,189,248,.12);color:#7dd3fc}
 .panel{background:linear-gradient(180deg, rgba(23,35,56,.92), rgba(15,23,38,.92));border:1px solid rgba(94,120,160,.28);border-radius:18px;padding:14px;margin-bottom:14px;box-shadow:0 10px 28px rgba(0,0,0,.25)}
 .controls{display:grid;gap:10px;grid-template-columns:1fr 1fr;padding:12px}
+.controls #btnDiag{grid-column:1 / -1}
 @media (min-width:720px){.controls{grid-template-columns:repeat(4,1fr)}}
 .btn{min-height:60px;border-radius:14px;border:1px solid rgba(94,120,160,.45);background:linear-gradient(180deg,#1b2942,#141e31);color:#e6edf7;font-size:16px;font-weight:650;font-family:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:8px 10px;cursor:pointer;touch-action:manipulation;transition:filter .15s, transform .06s;text-align:center}
 .btn:active{transform:scale(.985)}
@@ -100,7 +101,7 @@ h2{margin:0;font-size:13px;font-weight:700;color:#c9d6ea;text-transform:uppercas
   <header class="head">
     <div>
       <h1>CO<sub>2</sub> датчики <span class="accent">Senseair K30</span></h1>
-      <p class="sub">Modbus RTU 0x04 · Web Serial · 9600 8N1 · ThingSpeak</p>
+      <p class="sub">Modbus RTU 0x04 · WebUSB (FTDI) · 9600 8N1 · ThingSpeak</p>
     </div>
     <div class="chips">
       <span class="chip" id="chipSerial"><b>USB</b> не подключено</span>
@@ -111,28 +112,18 @@ h2{margin:0;font-size:13px;font-weight:700;color:#c9d6ea;text-transform:uppercas
   </header>
 
   <div class="warnbox" id="supportWarn" hidden>
-    <b>Web Serial API недоступен в этом браузере.</b><br>
-    Нужен Chrome/Edge для десктопа 89+ или <b>Chrome для Android</b> с Android Serial Service
-    (в Chromium он включается только при <code>sdk_int &gt;= 37</code>, то есть на <b>Android 17+</b>). Проверьте:<br>
-    1) страница открыта по <code>https://</code> или <code>http://localhost</code> — по обычному <code>http://</code> API выключен;<br>
-    2) это именно <b>Chrome</b> (не встроенный браузер Honor/Яндекс/VK), при необходимости обновите его в Play Store;<br>
-    3) если системный выбор устройств пуст — нажмите <b>«FTDI (WebUSB)»</b>: этот путь работает напрямую с
-    FT232 и не зависит от Android Serial Service;<br>
-    4) для теста интерфейса без железа нажмите «Эмуляция».
+    <b>WebUSB недоступен в этом браузере.</b><br>
+    Нужен <b>Chrome</b> (Android или десктоп) и страница по <code>https://</code> — по обычному
+    <code>http://</code> API выключен. Проверьте, что это не встроенный браузер Honor/Яндекс/VK и что
+    адрес начинается с <code>https://</code>.
   </div>
 
   <section class="panel controls">
-    <button class="btn primary" id="btnConnect">
-      <span id="btnConnectText">Подключить USB</span><span class="sub" id="btnConnectSub">FTDI / CH340 / CP2102</span>
-    </button>
-    <button class="btn" id="btnFtdi">
-      <span id="btnFtdiText">FTDI (WebUSB)</span><span class="sub">если serial не видит</span>
+    <button class="btn primary" id="btnFtdi">
+      <span id="btnFtdiText">Подключить FTDI</span><span class="sub">WebUSB · 9600 8N1</span>
     </button>
     <button class="btn" id="btnRun" disabled>
       <span id="btnRunText">Старт опроса</span><span class="sub">Wake Lock · лог · облако</span>
-    </button>
-    <button class="btn" id="btnEmu">
-      <span id="btnEmuText">Эмуляция</span><span class="sub">без железа</span>
     </button>
     <button class="btn ghost small" id="btnDiag" style="min-height:60px;flex-direction:column;font-size:13px">
       <span>Диагностика</span><span class="sub" id="diagSub">браузер · порт</span>
@@ -331,7 +322,7 @@ var DEFAULT_SETTINGS = {
   intervalMs: 6750,
   timeoutMs: 300,
   tsChannel: 3594549,
-  tsKey: '',
+  tsKey: 'KMZ13YX0DKTO049F',
   tsEnabled: true
 };
 
@@ -447,103 +438,6 @@ ByteTransport.prototype.transact = function (frame, timeoutMs) {
       return result;
     });
   });
-};
-
-/* ---------------------------- Web Serial ----------------------------- */
-
-function WebSerialTransport(hooks) {
-  ByteTransport.call(this);
-  this.hooks = hooks || {};
-  this.port = null;
-  this.reader = null;
-  this.writer = null;
-  this.kind = 'usb';
-  this.via = 'serial';
-  this._onDisconnect = null;
-}
-
-WebSerialTransport.prototype = Object.create(ByteTransport.prototype);
-WebSerialTransport.prototype.constructor = WebSerialTransport;
-
-WebSerialTransport.isSupported = function () {
-  return typeof navigator !== 'undefined' && 'serial' in navigator && !!(navigator.serial && navigator.serial.requestPort);
-};
-
-WebSerialTransport.prototype.connect = function () {
-  var self = this;
-  if (!WebSerialTransport.isSupported()) {
-    return Promise.reject(new Error('Web Serial API недоступен в этом браузере'));
-  }
-  return navigator.serial.requestPort().then(function (port) {
-    self.port = port;
-    return self.port.open({
-      baudRate: 9600,
-      dataBits: 8,
-      stopBits: 1,
-      parity: 'none',
-      flowControl: 'none',
-      bufferSize: 1024
-    });
-  }).then(function () {
-    self.writer = self.port.writable.getWriter();
-    self.reader = self.port.readable.getReader();
-    self._onDisconnect = function (ev) {
-      if (ev && ev.target === self.port) self.hooks.onDisconnect('USB-кабель отсоединён (событие disconnect)');
-    };
-    navigator.serial.addEventListener('disconnect', self._onDisconnect);
-    self._pump();
-    return self;
-  });
-};
-
-WebSerialTransport.prototype._pump = function () {
-  var self = this;
-  (function loop() {
-    self.reader.read().then(function (chunk) {
-      if (chunk.done) return;
-      if (chunk.value && chunk.value.length) self._push(chunk.value);
-      loop();
-    }).catch(function (err) {
-      if (!self._closed) self.hooks.onError(err);
-    });
-  })();
-};
-
-WebSerialTransport.prototype._send = function (frame) {
-  if (!this.writer) return Promise.reject(new Error('Порт не открыт'));
-  return this.writer.write(frame);
-};
-
-WebSerialTransport.prototype.info = function () {
-  try { return (this.port && typeof this.port.getInfo === 'function') ? this.port.getInfo() : {}; }
-  catch (e) { return {}; }
-};
-
-WebSerialTransport.prototype.describe = function () {
-  var info = this.info();
-  var vid = info.usbVendorId;
-  var pid = info.usbProductId;
-  if (typeof vid !== 'number') return 'USB-порт (VID/PID не сообщаются)';
-  var name = USB_VID_NAMES[vid] || 'USB';
-  return name + ' VID 0x' + vid.toString(16).toUpperCase() + (typeof pid === 'number' ? ' PID 0x' + pid.toString(16).toUpperCase() : '');
-};
-
-WebSerialTransport.prototype.close = function () {
-  var self = this;
-  this._closed = true;
-  try { if (this._onDisconnect) navigator.serial.removeEventListener('disconnect', this._onDisconnect); } catch (e) { /* ignore */ }
-  return Promise.resolve()
-    .then(function () { return self.reader ? self.reader.cancel() : null; })
-    .catch(function () { return null; })
-    .then(function () {
-      try { if (self.reader) self.reader.releaseLock(); } catch (e) { /* ignore */ }
-      try { if (self.writer) self.writer.releaseLock(); } catch (e) { /* ignore */ }
-      self.reader = null;
-      self.writer = null;
-    })
-    .then(function () { return self.port ? self.port.close() : null; })
-    .catch(function () { return null; })
-    .then(function () { self.port = null; });
 };
 
 /* --------------------- FTDI через WebUSB (Android) --------------------- */
@@ -675,53 +569,6 @@ FtdiWebusbTransport.prototype.close = function () {
   }
   return p.then(function () { self.device = null; });
 };
-
-/* ------------------------------ Эмулятор ------------------------------ */
-
-function EmulatorTransport(hooks) {
-  ByteTransport.call(this);
-  this.hooks = hooks || {};
-  this.kind = 'emu';
-  this._levels = new Map();
-  this._alive = false;
-}
-
-EmulatorTransport.prototype = Object.create(ByteTransport.prototype);
-EmulatorTransport.prototype.constructor = EmulatorTransport;
-
-EmulatorTransport.prototype.connect = function () {
-  this._alive = true;
-  this._levels = new Map([[101, 640], [102, 910], [103, 1180], [104, 520]]);
-  this.hooks.onDisconnect = this.hooks.onDisconnect || function () {};
-  return Promise.resolve(this);
-};
-
-EmulatorTransport.prototype._send = function (frame) {
-  var self = this;
-  var id = frame[0];
-  var okCrc = calcCRC16([frame[0], frame[1], frame[2], frame[3], frame[4], frame[5]]) === (((frame[7] << 8) | frame[6]) & 0xFFFF);
-  if (!okCrc) return Promise.reject(new Error('Эмулятор: запрос с неверной CRC'));
-
-  return sleep(16 + Math.random() * 24).then(function () {
-    if (!self._alive) return;
-    if (Math.random() < 0.04) return;                       // иногда имитируем молчание датчика
-    var base = self._levels.has(id) ? self._levels.get(id) : 700;
-    var next = Math.round(base + (Math.random() - 0.5) * 90);
-    next = Math.max(380, Math.min(2200, next));
-    self._levels.set(id, next);
-    var resp = buildResponseFrame(id, next);
-    self._push(resp.subarray(0, 3));                        // дробим, как настоящий USB-UART
-    setTimeout(function () { if (self._alive) self._push(resp.subarray(3)); }, 5 + Math.random() * 12);
-  });
-};
-
-EmulatorTransport.prototype.close = function () {
-  this._alive = false;
-  this._closed = true;
-  return Promise.resolve();
-};
-
-EmulatorTransport.prototype.describe = function () { return 'Эмулятор датчиков 101-104'; };
 
 /* =====================================================================
  * 4. UI: карточки, чипы, лог
@@ -858,8 +705,8 @@ function initChart() {
           grid: { color: 'rgba(143,163,191,0.12)' }
         },
         y: {
-          suggestedMin: 400,
-          suggestedMax: 1600,
+          beginAtZero: false,
+          grace: '8%',
           ticks: { color: '#8fa3bf' },
           grid: { color: 'rgba(143,163,191,0.12)' },
           title: { display: true, text: 'ppm', color: '#8fa3bf' }
@@ -891,10 +738,12 @@ function syncChartDatasets() {
       data: olds.get(id) || [],
       borderColor: color,
       backgroundColor: color,
-      borderWidth: 2,
-      pointRadius: 0,
-      tension: 0.3,
-      spanGaps: false
+      showLine: false,
+      borderWidth: 0,
+      pointRadius: 3.5,
+      pointHoverRadius: 6,
+      pointBorderWidth: 0,
+      tension: 0
     };
   });
   app.chart.update('none');
@@ -1018,6 +867,20 @@ function sleepWhile(ms, keepAlive) {
   return loop();
 }
 
+/** Ждёт интервал до следующего цикла, перечитывая настройку: изменение на горячую применяется сразу. */
+async function waitForInterval(fallbackMs, keepAlive) {
+  var anchor = nowMs();
+  for (;;) {
+    var ms = Number.isFinite(app.settings.intervalMs) ? app.settings.intervalMs : fallbackMs;
+    var end = anchor + ms;
+    app.waitUntil = end;
+    if (!keepAlive()) { app.waitUntil = 0; return false; }
+    var left = end - nowMs();
+    if (left <= 0) { app.waitUntil = 0; return true; }
+    await sleep(Math.min(200, Math.max(16, left)));
+  }
+}
+
 function pollCycle(token) {
   var ids = activeIds();
   var answers = [];
@@ -1031,10 +894,13 @@ function pollCycle(token) {
       if (!app.running || token !== app.runToken) return null;
       return app.transport.transact(buildReadCommand(id), app.settings.timeoutMs).then(function (res) {
         var at = new Date();
-        if (res.status === 'ok') {
+        if (res.status === 'ok' && res.value > 0) {
           answers.push({ id: id, value: res.value, at: at });
           app.lastValues.set(id, { value: res.value, at: at });
           paintCard(id, app.lastValues.get(id));
+        } else if (res.status === 'ok') {
+          log('Датчик ID ' + id + ' вернул 0 ppm — пропуск', 'warn');
+          markNoAnswer(id);
         } else if (res.status === 'timeout') {
           log('Нет ответа от датчика ID ' + id, 'warn');
           markNoAnswer(id);
@@ -1073,7 +939,7 @@ async function pollLoop(token) {
     sendThingSpeak(answers).catch(function (e) {
       log('ThingSpeak: внутренняя ошибка ' + (e && e.message ? e.message : e), 'err');
     });
-    if (!(await sleepWhile(app.settings.intervalMs, alive(token)))) return;
+    if (!(await waitForInterval(app.settings.intervalMs, alive(token)))) return;
   }
 }
 
@@ -1150,38 +1016,6 @@ function sendThingSpeak(answers) {
 /* =====================================================================
  * 8. Подключение / отключение / старт / стоп
  * ===================================================================== */
-
-function connectSerial() {
-  if (app.transport) return;
-  if (!WebSerialTransport.isSupported()) {
-    el.supportWarn.hidden = false;
-    log('Web Serial API недоступен: нужен HTTPS и Chrome 158+ (Android) / 89+ (десктоп)', 'err');
-    return;
-  }
-  var t = new WebSerialTransport({
-    onDisconnect: function (reason) { handleLinkLost(reason); },
-    onError: function (err) { handleLinkLost(err && err.message ? err.message : 'ошибка чтения порта'); }
-  });
-  setChip(el.chipSerial, 'USB', 'открытие…', 'busy');
-  log('Запрос доступа к последовательному порту (выберите устройство в системном окне)…');
-
-  t.connect().then(function () {
-    app.transport = t;
-    setChip(el.chipSerial, 'USB', 'подключено', 'ok');
-    log('Порт открыт: ' + t.describe() + ' · 9600 8N1 · без flow control', 'ok');
-    el.supportWarn.hidden = true;
-    refreshButtons();
-  }).catch(function (err) {
-    setChip(el.chipSerial, 'USB', 'нет соединения', 'err');
-    if (err && err.name === 'NotFoundError') {
-      log('Выбор устройства отменён', 'warn');
-    } else {
-      log('Не удалось открыть порт: ' + (err && err.message ? err.message : err) +
-        '. Порт может быть занят MATLAB/терминалом — закройте его.', 'err');
-    }
-    refreshButtons();
-  });
-}
 
 function connectFtdi() {
   if (app.transport) return;
@@ -1266,43 +1100,13 @@ function startPolling() {
   });
 }
 
-function toggleEmulation() {
-  if (app.transport && app.transport.kind === 'emu') {
-    stopPolling().then(function () { return disconnect(); });
-    return;
-  }
-  if (app.transport) { log('Сначала отключите USB-порт', 'warn'); return; }
-  var t = new EmulatorTransport({
-    onDisconnect: function (reason) { handleLinkLost(reason); },
-    onError: function (err) { handleLinkLost(err && err.message ? err.message : 'ошибка эмулятора'); }
-  });
-  t.connect().then(function () {
-    app.transport = t;
-    setChip(el.chipSerial, 'USB', 'эмуляция', 'busy');
-    log('Эмуляция включена: виртуальные датчики, ~4% пропусков ответа', 'ok');
-    refreshButtons();
-    startPolling();
-  });
-}
-
 function refreshButtons() {
-  var serial = !!(app.transport && app.transport.via === 'serial');
   var ftdi = !!(app.transport && app.transport.via === 'ftdi');
-  var emu = !!(app.transport && app.transport.kind === 'emu');
-  var busy = !!app.transport;
 
-  el.btnConnectText.textContent = serial ? 'Отключить USB' : 'Подключить USB';
-  el.btnConnect.classList.toggle('danger', serial);
-  el.btnConnect.classList.toggle('primary', !serial);
-  el.btnConnect.disabled = busy && !serial;
-
-  el.btnFtdiText.textContent = ftdi ? 'Отключить FTDI' : 'FTDI (WebUSB)';
+  el.btnFtdiText.textContent = ftdi ? 'Отключить FTDI' : 'Подключить FTDI';
   el.btnFtdi.classList.toggle('danger', ftdi);
-  el.btnFtdi.disabled = (busy && !ftdi) || !FtdiWebusbTransport.isSupported();
-
-  el.btnEmuText.textContent = emu ? 'Стоп эмуляции' : 'Эмуляция';
-  el.btnEmu.classList.toggle('danger', emu);
-  el.btnEmu.disabled = busy && !emu;
+  el.btnFtdi.classList.toggle('primary', !ftdi);
+  el.btnFtdi.disabled = !ftdi && !FtdiWebusbTransport.isSupported();
 
   el.btnRunText.textContent = app.running ? 'Стоп опроса' : 'Старт опроса';
   el.btnRun.classList.toggle('danger', app.running);
@@ -1427,10 +1231,9 @@ function bindSettings() {
  * ===================================================================== */
 
 function updateDiagnostics() {
-  var sup = WebSerialTransport.isSupported();
-  el.diagSub.textContent = (sup ? 'serial OK' : 'serial —') + (FtdiWebusbTransport.isSupported() ? ' · usb OK' : '') +
-    ' · ' + (window.isSecureContext ? 'https' : 'http!');
-  if (!sup) el.supportWarn.hidden = false;
+  var usb = FtdiWebusbTransport.isSupported();
+  el.diagSub.textContent = (usb ? 'webusb OK' : 'webusb НЕТ') + ' · ' + (window.isSecureContext ? 'https' : 'http!');
+  if (!usb) el.supportWarn.hidden = false;
 }
 
 function runSelfTests() {
@@ -1527,41 +1330,6 @@ function runSelfTests() {
   return results;
 }
 
-function startAutotest() {
-  app.settings.activeIds = [101, 102, 103, 104];
-  app.settings.intervalMs = 400;
-  app.settings.timeoutMs = 300;
-  renderIdChips();
-  syncChartDatasets();
-  toggleEmulation();
-
-  setTimeout(function () {
-    var values = {};
-    app.lastValues.forEach(function (v, k) { values[k] = v.value; });
-    var csv = buildCsvText();
-    var res = {
-      points: app.db.length,
-      values: values,
-      chartDatasets: app.chart ? app.chart.data.datasets.length : 0,
-      chartPoints: app.chart && app.chart.data.datasets[0] ? app.chart.data.datasets[0].data.length : 0,
-      logLines: el.log.childElementCount,
-      csvHeader: csv ? csv.replace('\uFEFF', '').split('\r\n')[0] : '',
-      csvRows: csv ? csv.split('\r\n').length : 0,
-      usbChip: el.chipSerial.textContent,
-      runBtn: el.btnRunText.textContent
-    };
-    stopPolling();
-    setTimeout(function () {
-      res.runningAfterStop = app.running;
-      res.runBtnAfterStop = el.btnRunText.textContent;
-      res.wakeChip = el.chipWake.textContent;
-      el.selftestOut.hidden = false;
-      el.selftestOut.textContent += '\n--- autotest ---\n' + JSON.stringify(res, null, 1);
-      document.title = (res.points > 0 && res.runningAfterStop === false) ? 'AUTOTEST-OK' : 'AUTOTEST-FAIL';
-    }, 350);
-  }, 3200);
-}
-
 /* =====================================================================
  * 11. Инициализация
  * ===================================================================== */
@@ -1573,14 +1341,10 @@ function cacheEls() {
   el.chipWake = document.getElementById('chipWake');
   el.chipCloud = document.getElementById('chipCloud');
   el.chipCycle = document.getElementById('chipCycle');
-  el.btnConnect = document.getElementById('btnConnect');
-  el.btnConnectText = document.getElementById('btnConnectText');
   el.btnFtdi = document.getElementById('btnFtdi');
   el.btnFtdiText = document.getElementById('btnFtdiText');
   el.btnRun = document.getElementById('btnRun');
   el.btnRunText = document.getElementById('btnRunText');
-  el.btnEmu = document.getElementById('btnEmu');
-  el.btnEmuText = document.getElementById('btnEmuText');
   el.btnCsv = document.getElementById('btnCsv');
   el.btnClear = document.getElementById('btnClear');
   el.chart = document.getElementById('chart');
@@ -1602,24 +1366,15 @@ function cacheEls() {
 }
 
 function bindButtons() {
-  el.btnConnect.addEventListener('click', function () {
-    if (app.transport && app.transport.kind === 'usb') stopPolling().then(disconnect);
-    else if (app.transport) log('Сначала остановите эмуляцию', 'warn');
-    else connectSerial();
-  });
-
   el.btnRun.addEventListener('click', function () {
     if (app.running) stopPolling();
     else startPolling();
   });
 
   el.btnFtdi.addEventListener('click', function () {
-    if (app.transport && app.transport.via === 'ftdi') stopPolling().then(disconnect);
-    else if (app.transport) log('Сначала отключите текущее соединение', 'warn');
+    if (app.transport) stopPolling().then(disconnect);
     else connectFtdi();
   });
-
-  el.btnEmu.addEventListener('click', toggleEmulation);
 
   el.btnCsv.addEventListener('click', downloadCsv);
   el.btnClear.addEventListener('click', clearData);
@@ -1638,8 +1393,7 @@ function bindButtons() {
 
   document.getElementById('btnDiag').addEventListener('click', function () {
     log('UA: ' + navigator.userAgent, 'debug');
-    log('secureContext=' + window.isSecureContext + ' · serial=' + WebSerialTransport.isSupported() +
-      ' · webusb=' + FtdiWebusbTransport.isSupported() +
+    log('secureContext=' + window.isSecureContext + ' · webusb=' + FtdiWebusbTransport.isSupported() +
       ' · wakeLock=' + ('wakeLock' in navigator) + ' · visibility=' + document.visibilityState, 'debug');
     try {
       if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
@@ -1688,14 +1442,13 @@ function boot() {
   if (failed.length) log('Self-test: ' + failed.length + ' проверок не прошло — подробности в консоли', 'err');
   else log('Self-test протокола: ' + tests.length + ' проверок OK', 'debug');
 
-  if (params.has('selftest') || params.has('autotest')) {
+  if (params.has('selftest')) {
     el.selftestOut.hidden = false;
     el.selftestOut.textContent = tests.map(function (t) {
       return (t.ok ? 'PASS  ' : 'FAIL  ') + t.name + (t.ok ? '' : '  -> ' + t.error);
     }).join('\n');
     document.title = failed.length ? 'SELFTEST-FAIL' : 'SELFTEST-PASS';
   }
-  if (params.has('autotest')) setTimeout(startAutotest, 60);
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

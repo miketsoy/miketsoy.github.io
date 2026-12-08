@@ -1,0 +1,27 @@
+// Стаб-транспорт для тестов UI без железа: 101-103 отвечают, 104 отдаёт 0 (должен игнорироваться).
+export const STUB_SETUP = [
+  '(function(){',
+  "  app.settings.tsEnabled = false; app.settings.tsKey = '';",
+  '  app.settings.activeIds = [101,102,103,104];',
+  '  app.settings.intervalMs = 450; app.settings.timeoutMs = 300;',
+  '  renderIdChips(); syncChartDatasets();',
+  '  var base = {101: 640, 102: 950, 103: 1250};',
+  '  window.__stub = {',
+  "    kind: 'usb', via: 'ftdi',",
+  '    transact: function(frame){',
+  '      var sid = frame[0];',
+  '      return new Promise(function(resolve){',
+  '        setTimeout(function(){',
+  "          if (sid === 104) { resolve({ status: 'ok', value: 0 }); return; }",
+  '          base[sid] = Math.max(400, Math.min(1800, base[sid] + Math.round(Math.random()*60 - 30)));',
+  "          resolve({ status: 'ok', value: base[sid] });",
+  '        }, 12);',
+  '      });',
+  '    },',
+  '    close: function(){ return Promise.resolve(); }',
+  '  };',
+  '  app.transport = window.__stub;',
+  '  startPolling();',
+  "  return 'started';",
+  '})()'
+].join(String.fromCharCode(10));
