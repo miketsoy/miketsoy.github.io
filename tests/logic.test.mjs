@@ -15,7 +15,7 @@ assert.ok(start > 0 && end > start, 'маркеры PURE-LOGIC не найден
 
 const code = html.slice(start, end);
 const api = new Function(
-  code + '\nreturn { calcCRC16, crcBytes, buildReadCommand, buildResponseFrame, parseK30Response, fieldForSensor, co2Level, hexBytes };'
+  code + '\nreturn { calcCRC16, crcBytes, buildReadCommand, buildResponseFrame, parseK30Response, fieldForSensor, co2Level, hexBytes, ftdiBaudDivisor };'
 )();
 
 let passed = 0;
@@ -124,6 +124,16 @@ test('все 236 валидных ID дают кадр с корректным C
     assert.equal(f.length, 8);
     assert.equal(api.calcCRC16(Array.from(f.slice(0, 6))), f[6] | (f[7] << 8), 'ID ' + id);
   }
+});
+
+test('FTDI: 9600 бод -> 0x4138 (алгоритм ftdi_sio)', () => {
+  assert.equal(api.ftdiBaudDivisor(9600), 0x4138);
+});
+test('FTDI: 115200 бод -> 0x001A', () => {
+  assert.equal(api.ftdiBaudDivisor(115200), 0x1A);
+});
+test('FTDI: 19200 бод -> 0x809C', () => {
+  assert.equal(api.ftdiBaudDivisor(19200), 0x809c);
 });
 
 console.log('\n' + passed + ' проверок пройдено' + (process.exitCode ? ' (есть падения)' : ''));

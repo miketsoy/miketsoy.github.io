@@ -23,6 +23,7 @@
 | Потеря кабеля | событие `disconnect` → остановка цикла, закрытие reader/writer, уведомление |
 | UI | карточки ppm с цветом (<800 зелёный, 800–1200 жёлтый, >1200 красный), график на 500 точек, CSV, лог, настройки в localStorage |
 | Эмуляция | кнопка «Эмуляция» — 4 виртуальных датчика, ~4% пропусков ответа, проверка всего конвейера без железа |
+| FTDI через WebUSB | второй транспорт: прямой userspace-драйвер FT232 (vendor control transfers), не зависит от Android Serial Service |
 
 ## Быстрый старт на ПК
 
@@ -38,14 +39,43 @@
 
 ## Android (Honor MagicOS 11 и любой другой)
 
-1. **Chrome 158+** (Web Serial появился в Chrome для Android: 148 Beta → 158 стабильно).
-   Проверить: `chrome://version`. Встроенный браузер Honor, Яндекс и VK Web Serial не поддерживают.
+1. **Chrome 158+**. Важно: Android-сервис Web Serial в Chromium включается только при
+   `sdk_int >= 37` (Android 17+), иначе системный выбор устройств пуст. Проверить: `chrome://version`.
+   Встроенный браузер Honor, Яндекс и VK Web Serial не поддерживают.
+   Если Chrome пишет «совместимые устройства не найдены» — используйте кнопку **«FTDI (WebUSB)»**.
 2. Страница должна быть по **HTTPS** (GitHub Pages / Netlify) — по `http://` API выключен.
 3. USB-C → OTG → FTDI-переходчик → датчик. При первом подключении Chrome спросит разрешение на
    USB-устройство — разрешите.
 4. «Подключить USB» → «Старт опроса». Wake Lock не даст экрану погаснуть и оборвать USB.
 5. На MagicOS отключите оптимизацию батареи для Chrome (Настройки → Батарея → Chrome → «Запускать
    в фоне»/«Без ограничений»), иначе система может прибить вкладку в фоне.
+
+### Если Chrome не видит FTDI
+
+Симптом: диалог «разрешить доступ к последовательному порту» открывается, но в нём
+«совместимые устройства не найдены».
+
+Причины:
+
+* Android-сервис Web Serial в Chromium включается только на **Android 17+ (SDK 37)** —
+  в `services/device/serial/serial_device_enumerator_android.cc` это `IsSupported()` с
+  логом «Android Serial Service requires SDK 37». На Android 16 и ниже портов нет вообще.
+* FTDI — vendor-specific устройство: без системного драйвера (как на десктопе) Chrome его
+  в serial-список не добавит.
+
+Решение — кнопка **«FTDI (WebUSB)»**: приложение само реализует минимальный драйвер FT232
+(claim interface 0, vendor-запросы RESET / SET_BAUD 9600 = divisor 0x4138 / SET_DATA 8N1 /
+FLOW_CTRL none / LATENCY 2 мс, bulk IN/OUT, отбрасывание 2 статусных байт FTDI в каждом пакете).
+
+Что проверить, если и WebUSB не открывается:
+
+* закройте приложения, которые уже держат переходник (Serial USB Terminal, Arduino IDE,
+  ESP-IDF monitor) — Android отдаёт USB-интерфейс только одному приложению;
+* переподключите кабель после закрытия;
+* в логе приложения видно, на каком шаге ошибка (claim interface / control transfer / transferIn);
+* если переходчик не FTDI (CH340, CP2102, PL2303), WebUSB-путь не подойдёт: нужен либо
+  Android 17+, либо замена на CDC-ACM мост (ESP32-C3/S3, RP2040, ATmega32U4) — он виден
+  как обычный serial.
 
 Если `navigator.serial` нет — приложение покажет предупреждение с инструкцией; эмуляция при этом
 всё равно работает.
@@ -89,9 +119,8 @@ node tests/smoke.mjs        # весь конвейер в headless Chrome (эм
 
 ## Деплой
 
-**GitHub Pages:** приложение лежит в `k30-*/index.html` (неочевидный путь, `noindex`), корень отдаёт
-нейтральную заглушку. Настройки: Settings → Pages → Deploy from a branch → `main` / root.
-Путь с приложением не публикуется в документации — сохраните его в закладки.
+**GitHub Pages:** создайте репозиторий, положите `index.html` в корень → Settings → Pages →
+Deploy from a branch → `main` / root. Через минуту страница доступна по HTTPS — сразу открывается с телефона.
 
 **Netlify:** перетащите папку на app.netlify.com/drop.
 

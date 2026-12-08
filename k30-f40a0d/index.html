@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0b1220">
-<meta name="robots" content="noindex,nofollow,noarchive">
 <title>CO2 Senseair K30 — Modbus RTU через Web Serial</title>
 <link rel="icon" href="data:,">
 <style>
@@ -113,16 +112,21 @@ h2{margin:0;font-size:13px;font-weight:700;color:#c9d6ea;text-transform:uppercas
 
   <div class="warnbox" id="supportWarn" hidden>
     <b>Web Serial API недоступен в этом браузере.</b><br>
-    Нужен Chrome/Edge для десктопа 89+ или <b>Chrome для Android 158+</b> (Web Serial появился в Android-сборках
-    начиная с Chrome 148 Beta / 158 стабильно). Проверьте:<br>
+    Нужен Chrome/Edge для десктопа 89+ или <b>Chrome для Android</b> с Android Serial Service
+    (в Chromium он включается только при <code>sdk_int &gt;= 37</code>, то есть на <b>Android 17+</b>). Проверьте:<br>
     1) страница открыта по <code>https://</code> или <code>http://localhost</code> — по обычному <code>http://</code> API выключен;<br>
     2) это именно <b>Chrome</b> (не встроенный браузер Honor/Яндекс/VK), при необходимости обновите его в Play Store;<br>
-    3) для теста интерфейса без железа нажмите «Эмуляция».
+    3) если системный выбор устройств пуст — нажмите <b>«FTDI (WebUSB)»</b>: этот путь работает напрямую с
+    FT232 и не зависит от Android Serial Service;<br>
+    4) для теста интерфейса без железа нажмите «Эмуляция».
   </div>
 
   <section class="panel controls">
     <button class="btn primary" id="btnConnect">
       <span id="btnConnectText">Подключить USB</span><span class="sub" id="btnConnectSub">FTDI / CH340 / CP2102</span>
+    </button>
+    <button class="btn" id="btnFtdi">
+      <span id="btnFtdiText">FTDI (WebUSB)</span><span class="sub">если serial не видит</span>
     </button>
     <button class="btn" id="btnRun" disabled>
       <span id="btnRunText">Старт опроса</span><span class="sub">Wake Lock · лог · облако</span>
@@ -283,6 +287,22 @@ function co2Level(ppm) {
   return 'bad';
 }
 
+/**
+ * Кодирование скорости для FT232BM/R (48 МГц, 16x, 3 бита дробной части).
+ * Алгоритм 1:1 из drivers/usb/serial/ftdi_sio.c (ftdi_232bm_baud_base_to_divisor).
+ * 9600 -> 0x4138, 115200 -> 0x001A.
+ */
+function ftdiBaudDivisor(baud) {
+  var DIVFRAC = [0, 3, 2, 4, 1, 5, 6, 7];
+  if (!(baud > 0)) throw new Error('baud должен быть больше 0');
+  var divisor3 = Math.round(48000000 / (2 * baud));
+  var divisor = divisor3 >> 3;
+  divisor |= DIVFRAC[divisor3 & 0x7] << 14;
+  if (divisor === 1) divisor = 0;
+  else if (divisor === 0x4001) divisor = 1;
+  return divisor >>> 0;
+}
+
 function hexBytes(bytes) {
   var out = [];
   for (var i = 0; i < bytes.length; i++) out.push((bytes[i] & 0xFF).toString(16).padStart(2, '0').toUpperCase());
@@ -438,6 +458,7 @@ function WebSerialTransport(hooks) {
   this.reader = null;
   this.writer = null;
   this.kind = 'usb';
+  this.via = 'serial';
   this._onDisconnect = null;
 }
 
@@ -523,6 +544,136 @@ WebSerialTransport.prototype.close = function () {
     .then(function () { return self.port ? self.port.close() : null; })
     .catch(function () { return null; })
     .then(function () { self.port = null; });
+};
+
+/* --------------------- FTDI через WebUSB (Android) --------------------- */
+
+var FTDI_VENDOR_ID = 0x0403;
+var FTDI_REQ = { RESET: 0x00, MODEM_CTRL: 0x01, FLOW_CTRL: 0x02, SET_BAUD: 0x03, SET_DATA: 0x04, SET_LATENCY: 0x09 };
+
+function FtdiWebusbTransport(hooks) {
+  ByteTransport.call(this);
+  this.hooks = hooks || {};
+  this.kind = 'usb';
+  this.via = 'ftdi';
+  this.device = null;
+  this.inEp = null;
+  this.outEp = null;
+  this._onDisconnect = null;
+}
+
+FtdiWebusbTransport.prototype = Object.create(ByteTransport.prototype);
+FtdiWebusbTransport.prototype.constructor = FtdiWebusbTransport;
+
+FtdiWebusbTransport.isSupported = function () {
+  return typeof navigator !== 'undefined' && !!navigator.usb && typeof navigator.usb.requestDevice === 'function';
+};
+
+/** vendor-запрос к FTDI: bmRequestType 0x40, recipient device */
+FtdiWebusbTransport.prototype._ctrl = function (request, value, index) {
+  return this.device.controlTransferOut({
+    requestType: 'vendor',
+    recipient: 'device',
+    request: request,
+    value: value,
+    index: index || 0
+  });
+};
+
+FtdiWebusbTransport.prototype.connect = function () {
+  var self = this;
+  if (!FtdiWebusbTransport.isSupported()) {
+    return Promise.reject(new Error('WebUSB недоступен в этом браузере'));
+  }
+  return navigator.usb.requestDevice({ filters: [{ vendorId: FTDI_VENDOR_ID }] }).then(function (device) {
+    self.device = device;
+    return self.device.open();
+  }).then(function () {
+    return self.device.configuration ? null : self.device.selectConfiguration(1);
+  }).then(function () {
+    return self.device.claimInterface(0);
+  }).then(function () {
+    return self.device.selectAlternateInterface(0, 0);
+  }).then(function () {
+    var iface = null;
+    var list = self.device.configuration.interfaces;
+    for (var i = 0; i < list.length; i++) if (list[i].interfaceNumber === 0) iface = list[i];
+    if (!iface) throw new Error('не найден интерфейс 0');
+    var alt = iface.alternate;
+    for (var k = 0; k < alt.endpoints.length; k++) {
+      var ep = alt.endpoints[k];
+      if (!self.inEp && ep.direction === 'in' && ep.type === 'bulk') self.inEp = ep.endpointNumber;
+      if (!self.outEp && ep.direction === 'out' && ep.type === 'bulk') self.outEp = ep.endpointNumber;
+    }
+    if (self.inEp == null || self.outEp == null) throw new Error('не найдены bulk-эндпоинты FTDI');
+    log('FTDI WebUSB: интерфейс 0, IN=0x' + self.inEp.toString(16) + ', OUT=0x' + self.outEp.toString(16), 'debug');
+    return self._ctrl(FTDI_REQ.RESET, 0, 0);
+  }).then(function () {
+    var divisor = ftdiBaudDivisor(9600);
+    log('FTDI: 9600 бод -> divisor 0x' + divisor.toString(16).toUpperCase(), 'debug');
+    return self._ctrl(FTDI_REQ.SET_BAUD, divisor & 0xFFFF, (divisor >>> 16) & 0xFFFF);
+  }).then(function () {
+    return self._ctrl(FTDI_REQ.SET_DATA, 0x0008, 0);           // 8 data bits, parity none, 1 stop bit
+  }).then(function () {
+    return self._ctrl(FTDI_REQ.FLOW_CTRL, 0x0000, 0);          // no flow control
+  }).then(function () {
+    return self._ctrl(FTDI_REQ.SET_LATENCY, 2, 0);             // 2 мс: ответ датчика приходит быстрее
+  }).then(function () {
+    return self._ctrl(FTDI_REQ.RESET, 1, 0);                   // purge RX
+  }).then(function () {
+    return self._ctrl(FTDI_REQ.RESET, 2, 0);                   // purge TX
+  }).then(function () {
+    self._onDisconnect = function (ev) {
+      if (ev && ev.device === self.device) self.hooks.onDisconnect('USB-устройство отсоединено');
+    };
+    navigator.usb.addEventListener('disconnect', self._onDisconnect);
+    self._pump();
+    return self;
+  });
+};
+
+FtdiWebusbTransport.prototype._pump = function () {
+  var self = this;
+  (function loop() {
+    if (self._closed || !self.device) return;
+    self.device.transferIn(self.inEp, 64).then(function (res) {
+      if (self._closed) return;
+      // Каждый пакет FTDI UART начинается с 2 байт модем/линия — данные идут после них.
+      if (res && res.status === 'ok' && res.data && res.data.byteLength > 2) {
+        self._push(new Uint8Array(res.data.buffer, res.data.byteOffset + 2, res.data.byteLength - 2));
+      }
+      loop();
+    }).catch(function (err) {
+      if (!self._closed) self.hooks.onError(err);
+    });
+  })();
+};
+
+FtdiWebusbTransport.prototype._send = function (frame) {
+  if (!this.device) return Promise.reject(new Error('FTDI не открыт'));
+  return this.device.transferOut(this.outEp, frame);
+};
+
+FtdiWebusbTransport.prototype.describe = function () {
+  var d = this.device;
+  if (!d) return 'FTDI';
+  var name = (d.productName || '').trim();
+  return 'FTDI VID 0x' + d.vendorId.toString(16).toUpperCase() + ' PID 0x' + d.productId.toString(16).toUpperCase() +
+    (name ? ' (' + name + ')' : '');
+};
+
+FtdiWebusbTransport.prototype.close = function () {
+  var self = this;
+  this._closed = true;
+  try { if (this._onDisconnect) navigator.usb.removeEventListener('disconnect', this._onDisconnect); } catch (e) { /* ignore */ }
+  var p = Promise.resolve();
+  if (this.device) {
+    p = p.then(function () { return self.device.releaseInterface(0); })
+      .catch(function () { return null; })
+      .then(function () { return self.device.close(); })
+      .catch(function () { return null; });
+  }
+  return p.then(function () { self.device = null; });
 };
 
 /* ------------------------------ Эмулятор ------------------------------ */
@@ -1032,6 +1183,37 @@ function connectSerial() {
   });
 }
 
+function connectFtdi() {
+  if (app.transport) return;
+  if (!FtdiWebusbTransport.isSupported()) {
+    log('WebUSB недоступен в этом браузере (нужен Chrome по HTTPS)', 'err');
+    return;
+  }
+  var t = new FtdiWebusbTransport({
+    onDisconnect: function (reason) { handleLinkLost(reason); },
+    onError: function (err) { handleLinkLost(err && err.message ? err.message : 'ошибка USB-обмена'); }
+  });
+  setChip(el.chipSerial, 'USB', 'WebUSB…', 'busy');
+  log('Запрос доступа к FTDI через WebUSB (выберите устройство в системном окне)…');
+
+  t.connect().then(function () {
+    app.transport = t;
+    setChip(el.chipSerial, 'USB', 'FTDI WebUSB', 'ok');
+    log('FTDI открыт через WebUSB: ' + t.describe() + ' · 9600 8N1', 'ok');
+    refreshButtons();
+  }).catch(function (err) {
+    setChip(el.chipSerial, 'USB', 'нет соединения', 'err');
+    var msg = err && err.message ? err.message : String(err);
+    if (err && err.name === 'NotFoundError') {
+      log('Выбор USB-устройства отменён', 'warn');
+    } else {
+      log('Не удалось открыть FTDI через WebUSB: ' + msg, 'err');
+      log('Если порт занят — закройте другие приложения (Serial USB Terminal, ESP-IDF, Arduino IDE) и переподключите кабель.', 'warn');
+    }
+    refreshButtons();
+  });
+}
+
 function disconnect() {
   var t = app.transport;
   app.transport = null;
@@ -1104,13 +1286,24 @@ function toggleEmulation() {
 }
 
 function refreshButtons() {
-  var usb = !!(app.transport && app.transport.kind === 'usb');
+  var serial = !!(app.transport && app.transport.via === 'serial');
+  var ftdi = !!(app.transport && app.transport.via === 'ftdi');
   var emu = !!(app.transport && app.transport.kind === 'emu');
-  el.btnConnectText.textContent = usb ? 'Отключить USB' : 'Подключить USB';
-  el.btnConnect.classList.toggle('danger', usb);
-  el.btnConnect.classList.toggle('primary', !usb);
+  var busy = !!app.transport;
+
+  el.btnConnectText.textContent = serial ? 'Отключить USB' : 'Подключить USB';
+  el.btnConnect.classList.toggle('danger', serial);
+  el.btnConnect.classList.toggle('primary', !serial);
+  el.btnConnect.disabled = busy && !serial;
+
+  el.btnFtdiText.textContent = ftdi ? 'Отключить FTDI' : 'FTDI (WebUSB)';
+  el.btnFtdi.classList.toggle('danger', ftdi);
+  el.btnFtdi.disabled = (busy && !ftdi) || !FtdiWebusbTransport.isSupported();
+
   el.btnEmuText.textContent = emu ? 'Стоп эмуляции' : 'Эмуляция';
   el.btnEmu.classList.toggle('danger', emu);
+  el.btnEmu.disabled = busy && !emu;
+
   el.btnRunText.textContent = app.running ? 'Стоп опроса' : 'Старт опроса';
   el.btnRun.classList.toggle('danger', app.running);
   el.btnRun.disabled = !app.transport;
@@ -1235,7 +1428,8 @@ function bindSettings() {
 
 function updateDiagnostics() {
   var sup = WebSerialTransport.isSupported();
-  el.diagSub.textContent = (sup ? 'serial OK' : 'serial НЕТ') + ' · ' + (window.isSecureContext ? 'https' : 'http!');
+  el.diagSub.textContent = (sup ? 'serial OK' : 'serial —') + (FtdiWebusbTransport.isSupported() ? ' · usb OK' : '') +
+    ' · ' + (window.isSecureContext ? 'https' : 'http!');
   if (!sup) el.supportWarn.hidden = false;
 }
 
@@ -1322,6 +1516,14 @@ function runSelfTests() {
     eq(parseIdList('101, 105 102;103,999').join(','), '101,102,103,105');
   });
 
+  test('FTDI WebUSB: 9600 бод -> divisor 0x4138', function () {
+    eq(ftdiBaudDivisor(9600), 0x4138);
+  });
+
+  test('FTDI WebUSB: 115200 бод -> divisor 0x001A', function () {
+    eq(ftdiBaudDivisor(115200), 0x1A);
+  });
+
   return results;
 }
 
@@ -1373,6 +1575,8 @@ function cacheEls() {
   el.chipCycle = document.getElementById('chipCycle');
   el.btnConnect = document.getElementById('btnConnect');
   el.btnConnectText = document.getElementById('btnConnectText');
+  el.btnFtdi = document.getElementById('btnFtdi');
+  el.btnFtdiText = document.getElementById('btnFtdiText');
   el.btnRun = document.getElementById('btnRun');
   el.btnRunText = document.getElementById('btnRunText');
   el.btnEmu = document.getElementById('btnEmu');
@@ -1409,6 +1613,12 @@ function bindButtons() {
     else startPolling();
   });
 
+  el.btnFtdi.addEventListener('click', function () {
+    if (app.transport && app.transport.via === 'ftdi') stopPolling().then(disconnect);
+    else if (app.transport) log('Сначала отключите текущее соединение', 'warn');
+    else connectFtdi();
+  });
+
   el.btnEmu.addEventListener('click', toggleEmulation);
 
   el.btnCsv.addEventListener('click', downloadCsv);
@@ -1429,7 +1639,16 @@ function bindButtons() {
   document.getElementById('btnDiag').addEventListener('click', function () {
     log('UA: ' + navigator.userAgent, 'debug');
     log('secureContext=' + window.isSecureContext + ' · serial=' + WebSerialTransport.isSupported() +
+      ' · webusb=' + FtdiWebusbTransport.isSupported() +
       ' · wakeLock=' + ('wakeLock' in navigator) + ' · visibility=' + document.visibilityState, 'debug');
+    try {
+      if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+        navigator.userAgentData.getHighEntropyValues(['platformVersion', 'model']).then(function (v) {
+          log('Платформа: ' + navigator.userAgentData.platform + ' ' + (v.platformVersion || '?') +
+            (v.model ? ' · ' + v.model : ''), 'debug');
+        }, function () {});
+      }
+    } catch (e) { /* ignore */ }
     var t = app.transport;
     if (t && t.kind === 'usb') {
       var info = t.info();
