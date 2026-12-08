@@ -33,7 +33,7 @@ await sleep(1500);
 const failCount = await evalJs("(document.getElementById('selftest-out').textContent||'').split(String.fromCharCode(10)).filter(function(l){return l.indexOf('FAIL')===0}).length");
 console.log('self-test: title=' + (await evalJs('document.title')) + ', fails=' + failCount);
 console.log('buttons: ' + (await evalJs("Array.prototype.map.call(document.querySelectorAll('.controls .btn'), function(b){return b.id}).join(',')")));
-console.log('chart: ' + (await evalJs("JSON.stringify({showLine: app.chart.data.datasets[0].showLine, r: app.chart.data.datasets[0].pointRadius, yFixed: app.chart.options.scales.y.suggestedMin !== undefined})")));
+console.log('chart at boot: ' + (await evalJs("JSON.stringify({datasets: app.chart.data.datasets.length, legend: app.chart.options.plugins.legend.display, yFixed: app.chart.options.scales.y.suggestedMin !== undefined})")));
 
 console.log('start: ' + (await evalJs(STUB_SETUP)));
 await sleep(3200);
@@ -45,6 +45,11 @@ const stateExpr = [
   '  zeroInDb: app.db.filter(function(p){ return Object.keys(p.values).some(function(k){ return p.values[k] === 0 }); }).length,',
   '  card104: (function(){ var c=document.querySelector(\'.card[data-id="104"]\'); return c ? c.className + " | " + c.querySelector(".card-state").textContent : "none"; })(),',
   '  chartPts: app.chart.data.datasets.map(function(d){return d.data.length}),',
+  '  chips: Array.prototype.map.call(document.querySelectorAll("#idChips .id-chip span"), function(n){return n.textContent}).join(","),',
+  '  showLine: app.chart.data.datasets[0] ? app.chart.data.datasets[0].showLine : null,',
+  '  pointRadius: app.chart.data.datasets[0] ? app.chart.data.datasets[0].pointRadius : null,',
+  '  legend: app.chart.options.plugins.legend.display,',
+  '  datasets: app.chart.data.datasets.length,',
   '  yRange: app.chart.scales.y ? Math.round(app.chart.scales.y.min) + ".." + Math.round(app.chart.scales.y.max) : "",',
   '  csvRows: buildCsvText().split(String.fromCharCode(10)).length,',
   '  runBtn: document.getElementById("btnRunText").textContent,',
@@ -62,7 +67,11 @@ console.log('hot interval change: points ' + before + ' -> ' + after);
 
 await evalJs('stopPolling(); 1');
 await sleep(400);
-console.log('after stop: ' + (await evalJs('JSON.stringify({running: app.running, btn: document.getElementById("btnRunText").textContent})')));
+console.log('after stop: ' + (await evalJs('JSON.stringify({running: app.running, btn: document.getElementById("btnRunText").textContent, chips: Array.prototype.map.call(document.querySelectorAll("#idChips .id-chip span"), function(n){return n.textContent}).join(",")})')));
+
+// один активный датчик: датасет один, легенды нет
+await evalJs('app.settings.activeIds = [101]; renderIdChips(); syncChartDatasets(); 1');
+console.log('single sensor: ' + (await evalJs('JSON.stringify({datasets: app.chart.data.datasets.length, legend: app.chart.options.plugins.legend.display})')));
 
 const errs = events.filter(e => e.method === 'Runtime.exceptionThrown' || (e.method === 'Log.entryAdded' && e.params.entry.level === 'error'));
 console.log('ERRORS: ' + errs.length);

@@ -380,6 +380,7 @@ var app = {
   wakeLock: null,
   db: [],
   lastValues: new Map(),
+  available: new Set(),
   lastTsAttempt: 0,
   lastTsState: '',
   tsInFlight: false,
@@ -725,17 +726,30 @@ function initChart() {
   syncChartDatasets();
 }
 
+function hasDbValues(id) {
+  for (var i = 0; i < app.db.length; i++) {
+    if (typeof app.db[i].values[id] === 'number') return true;
+  }
+  return false;
+}
+
 function syncChartDatasets() {
   if (!app.chart) return;
-  var olds = new Map();
-  app.chart.data.datasets.forEach(function (ds) { if (ds.sensorId) olds.set(ds.sensorId, ds.data); });
-  var ids = app.settings.ids.slice().sort(function (a, b) { return a - b; });
+  // Рисуем только активные датчики, которые реально отвечали (или есть история в памяти).
+  var ids = activeIds().filter(function (id) {
+    return app.available.has(id) || hasDbValues(id);
+  }).sort(function (a, b) { return a - b; });
   app.chart.data.datasets = ids.map(function (id, idx) {
     var color = PALETTE[idx % PALETTE.length];
+    var data = [];
+    for (var i = 0; i < app.db.length; i++) {
+      var v = app.db[i].values[id];
+      if (typeof v === 'number' && v > 0) data.push({ x: app.db[i].t, y: v });
+    }
     return {
       sensorId: id,
       label: 'ID ' + id,
-      data: olds.get(id) || [],
+      data: data,
       borderColor: color,
       backgroundColor: color,
       showLine: false,
@@ -746,6 +760,8 @@ function syncChartDatasets() {
       tension: 0
     };
   });
+  // Легенда нужна только если опрашивается больше одного датчика.
+  app.chart.options.plugins.legend.display = app.chart.data.datasets.length > 1;
   app.chart.update('none');
 }
 
@@ -898,6 +914,11 @@ function pollCycle(token) {
           answers.push({ id: id, value: res.value, at: at });
           app.lastValues.set(id, { value: res.value, at: at });
           paintCard(id, app.lastValues.get(id));
+          if (!app.available.has(id)) {
+            app.available.add(id);
+            renderIdChips();
+            syncChartDatasets();
+          }
         } else if (res.status === 'ok') {
           log('Датчик ID ' + id + ' вернул 0 ppm — пропуск', 'warn');
           markNoAnswer(id);
@@ -1066,6 +1087,8 @@ function stopPolling() {
   app.running = false;
   app.runToken += 1;
   app.waitUntil = 0;
+  app.available.clear();
+  renderIdChips();
   releaseWakeLock();
   refreshButtons();
   log('Опрос остановлен');
@@ -1092,6 +1115,9 @@ function startPolling() {
   app.running = true;
   app.runToken += 1;
   var token = app.runToken;
+  app.available.clear();
+  renderIdChips();
+  syncChartDatasets();
   refreshButtons();
   return requestWakeLock().then(function () {
     log('Старт опроса: ID ' + ids.join(', ') + ' · интервал ' + (app.settings.intervalMs / 1000).toFixed(2) +
@@ -1119,7 +1145,12 @@ function refreshButtons() {
 
 function renderIdChips() {
   el.idChips.textContent = '';
-  app.settings.ids.forEach(function (id) {
+  var ids = app.settings.ids;
+  if (app.running && app.available.size) {
+    var filtered = ids.filter(function (id) { return app.available.has(id); });
+    if (filtered.length) ids = filtered;
+  }
+  ids.forEach(function (id) {
     var label = document.createElement('label');
     var on = app.settings.activeIds.indexOf(id) >= 0;
     label.className = 'id-chip' + (on ? ' on' : '');
