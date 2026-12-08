@@ -598,11 +598,24 @@ function log(msg, level) {
   box.scrollTop = box.scrollHeight;
 }
 
+/** Во время опроса показываем только активные и ответившие датчики. */
+function visibleCardIds() {
+  var ids = app.settings.ids.slice();
+  if (!app.running) return ids;
+  var act = activeIds();
+  if (act.length) ids = ids.filter(function (id) { return act.indexOf(id) >= 0; });
+  if (app.available.size) {
+    var answered = ids.filter(function (id) { return app.available.has(id); });
+    if (answered.length) ids = answered;
+  }
+  return ids;
+}
+
 function renderCards() {
   var box = el.cards;
   box.textContent = '';
   app.cardEls.clear();
-  app.settings.ids.forEach(function (id) {
+  visibleCardIds().forEach(function (id) {
     var field = fieldForSensor(id);
     var card = document.createElement('article');
     card.className = 'card idle';
@@ -917,6 +930,7 @@ function pollCycle(token) {
           if (!app.available.has(id)) {
             app.available.add(id);
             renderIdChips();
+            renderCards();
             syncChartDatasets();
           }
         } else if (res.status === 'ok') {
@@ -1089,6 +1103,7 @@ function stopPolling() {
   app.waitUntil = 0;
   app.available.clear();
   renderIdChips();
+  renderCards();
   releaseWakeLock();
   refreshButtons();
   log('Опрос остановлен');
@@ -1117,6 +1132,7 @@ function startPolling() {
   var token = app.runToken;
   app.available.clear();
   renderIdChips();
+  renderCards();
   syncChartDatasets();
   refreshButtons();
   return requestWakeLock().then(function () {

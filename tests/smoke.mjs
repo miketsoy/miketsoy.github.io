@@ -43,7 +43,7 @@ const stateExpr = [
   '  points: app.db.length,',
   '  values: Array.from(app.lastValues.entries()).map(function(e){return [e[0], e[1].value]}),',
   '  zeroInDb: app.db.filter(function(p){ return Object.keys(p.values).some(function(k){ return p.values[k] === 0 }); }).length,',
-  '  card104: (function(){ var c=document.querySelector(\'.card[data-id="104"]\'); return c ? c.className + " | " + c.querySelector(".card-state").textContent : "none"; })(),',
+  '  cards: Array.prototype.map.call(document.querySelectorAll(".card"), function(c){return c.getAttribute("data-id")}).join(","),',
   '  chartPts: app.chart.data.datasets.map(function(d){return d.data.length}),',
   '  chips: Array.prototype.map.call(document.querySelectorAll("#idChips .id-chip span"), function(n){return n.textContent}).join(","),',
   '  showLine: app.chart.data.datasets[0] ? app.chart.data.datasets[0].showLine : null,',
@@ -67,7 +67,7 @@ console.log('hot interval change: points ' + before + ' -> ' + after);
 
 await evalJs('stopPolling(); 1');
 await sleep(400);
-console.log('after stop: ' + (await evalJs('JSON.stringify({running: app.running, btn: document.getElementById("btnRunText").textContent, chips: Array.prototype.map.call(document.querySelectorAll("#idChips .id-chip span"), function(n){return n.textContent}).join(",")})')));
+console.log('after stop: ' + (await evalJs('JSON.stringify({running: app.running, btn: document.getElementById("btnRunText").textContent, chips: Array.prototype.map.call(document.querySelectorAll("#idChips .id-chip span"), function(n){return n.textContent}).join(","), cards: Array.prototype.map.call(document.querySelectorAll(".card"), function(c){return c.getAttribute("data-id")}).join(",")})')));
 
 // один активный датчик: датасет один, легенды нет
 await evalJs('app.settings.activeIds = [101]; renderIdChips(); syncChartDatasets(); 1');

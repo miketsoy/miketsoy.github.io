@@ -20,13 +20,23 @@ await new Promise(r => ws.addEventListener('open', r, { once: true }));
 let id = 0; const pending = new Map();
 ws.addEventListener('message', ev => { const m = JSON.parse(ev.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } });
 const send = (method, params) => { const mid = ++id; ws.send(JSON.stringify({ id: mid, method, params: params || {} })); return new Promise(r => pending.set(mid, r)); };
-const evalJs = async (expression) => { const r = await send('Runtime.evaluate', { expression, returnByValue: true }); return r.result.result.value; };
+const evalJs = async (expression) => {
+  const r = await send('Runtime.evaluate', { expression, returnByValue: true });
+  if (r.result && r.result.exceptionDetails) throw new Error('JS: ' + JSON.stringify(r.result.exceptionDetails).slice(0, 300));
+  return r.result.result.value;
+};
 
 await send('Page.enable');
 await send('Runtime.enable');
 await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
-await sleep(1200);
+for (let i = 0; i < 60; i++) {
+  const ready = await evalJs("typeof app !== 'undefined' && !!app.chart");
+  if (ready) break;
+  await sleep(200);
+}
 await evalJs(STUB_SETUP);
+await sleep(300);
+console.log('polling: ' + (await evalJs("String(app.running) + ', points=' + app.db.length")));
 await sleep(4500);
 const shotRes = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
 mkdirSync(OUT, { recursive: true });
