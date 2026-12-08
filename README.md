@@ -89,8 +89,9 @@ node tests/smoke.mjs        # весь конвейер в headless Chrome (эм
 
 ## Деплой
 
-**GitHub Pages:** создайте репозиторий, положите `index.html` в корень → Settings → Pages →
-Deploy from a branch → `main` / root. Через минуту страница доступна по HTTPS — сразу открывается с телефона.
+**GitHub Pages:** приложение лежит в `k30-*/index.html` (неочевидный путь, `noindex`), корень отдаёт
+нейтральную заглушку. Настройки: Settings → Pages → Deploy from a branch → `main` / root.
+Путь с приложением не публикуется в документации — сохраните его в закладки.
 
 **Netlify:** перетащите папку на app.netlify.com/drop.
 

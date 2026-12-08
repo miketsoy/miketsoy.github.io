@@ -1,0 +1,1486 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b1220">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>CO2 Senseair K30 — Modbus RTU через Web Serial</title>
+<link rel="icon" href="data:,">
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  min-height:100vh;
+  background:radial-gradient(1200px 700px at 15% -10%, #17263f 0%, #0a0f19 55%, #070b12 100%);
+  color:#e6edf7;
+  font:16px/1.45 system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
+  -webkit-text-size-adjust:100%;
+  padding-bottom:env(safe-area-inset-bottom);
+}
+.wrap{max-width:1040px;margin:0 auto;padding:16px 14px 48px}
+h1{margin:0;font-size:20px;letter-spacing:.2px}
+h2{margin:0;font-size:13px;font-weight:700;color:#c9d6ea;text-transform:uppercase;letter-spacing:.1em}
+.sub{margin:2px 0 0;color:#8fa3bf;font-size:13px}
+.accent{color:#38bdf8}
+.head{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:rgba(148,163,184,.10);border:1px solid rgba(148,163,184,.22);font-size:12px;color:#b9c6da;white-space:nowrap}
+.chip b{font-weight:700;color:#e2e8f0}
+.chip.ok{border-color:rgba(34,197,94,.45);background:rgba(34,197,94,.12);color:#86efac}
+.chip.warn{border-color:rgba(234,179,8,.45);background:rgba(234,179,8,.12);color:#fde68a}
+.chip.err{border-color:rgba(239,68,68,.45);background:rgba(239,68,68,.12);color:#fca5a5}
+.chip.busy{border-color:rgba(56,189,248,.5);background:rgba(56,189,248,.12);color:#7dd3fc}
+.panel{background:linear-gradient(180deg, rgba(23,35,56,.92), rgba(15,23,38,.92));border:1px solid rgba(94,120,160,.28);border-radius:18px;padding:14px;margin-bottom:14px;box-shadow:0 10px 28px rgba(0,0,0,.25)}
+.controls{display:grid;gap:10px;grid-template-columns:1fr 1fr;padding:12px}
+@media (min-width:720px){.controls{grid-template-columns:repeat(4,1fr)}}
+.btn{min-height:60px;border-radius:14px;border:1px solid rgba(94,120,160,.45);background:linear-gradient(180deg,#1b2942,#141e31);color:#e6edf7;font-size:16px;font-weight:650;font-family:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:8px 10px;cursor:pointer;touch-action:manipulation;transition:filter .15s, transform .06s;text-align:center}
+.btn:active{transform:scale(.985)}
+.btn .sub{font-size:11px;font-weight:400;opacity:.75}
+.btn.primary{background:linear-gradient(180deg,#1d4ed8,#1e3a8a);border-color:rgba(96,165,250,.6)}
+.btn.danger{background:linear-gradient(180deg,#b91c1c,#7f1d1d);border-color:rgba(248,113,113,.6)}
+.btn.ghost{background:rgba(148,163,184,.08)}
+.btn.small{min-height:36px;font-size:13px;padding:6px 12px;border-radius:10px;flex-direction:row}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.cards{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(152px,1fr))}
+.card{position:relative;border-radius:16px;padding:12px 12px 10px;background:rgba(10,16,28,.75);border:1px solid rgba(94,120,160,.3);transition:border-color .2s, background .2s, opacity .2s;--accent:#64748b}
+.card .card-top{display:flex;align-items:center;gap:8px;font-size:12px;color:#9fb0c8}
+.card .dot{width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent)}
+.card .card-title{font-weight:700;color:#dbe6f5;letter-spacing:.02em}
+.card .card-tag{margin-left:auto;font-size:11px;color:#7f93ae}
+.card .ppm{font-variant-numeric:tabular-nums;font-size:clamp(34px,10vw,46px);line-height:1.05;font-weight:750;letter-spacing:-.02em;margin:6px 0 2px;color:var(--accent)}
+.card .ppm-unit{font-size:11px;color:#8fa3bf;letter-spacing:.06em;text-transform:uppercase}
+.card .card-foot{display:flex;justify-content:space-between;gap:6px;margin-top:8px;font-size:11px;color:#8fa3bf}
+.card .card-state{color:#9fb0c8}
+.card.ok{--accent:#22c55e;border-color:rgba(34,197,94,.35);background:rgba(16,40,28,.55)}
+.card.warn{--accent:#eab308;border-color:rgba(234,179,8,.4);background:rgba(42,34,10,.55)}
+.card.bad{--accent:#ef4444;border-color:rgba(239,68,68,.45);background:rgba(48,18,18,.6)}
+.card.stale{opacity:.55}
+.card.noanswer .card-state{color:#fca5a5}
+.chart-panel .panel-head{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.chart-panel .row{display:flex;gap:8px;margin-left:auto}
+.chart-box{position:relative;height:260px}
+@media (min-width:720px){.chart-box{height:320px}}
+.chart-box canvas{width:100%!important;height:100%!important}
+.chart-fallback{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:#8fa3bf;font-size:13px;padding:20px;border:1px dashed rgba(148,163,184,.3);border-radius:14px}
+.chart-fallback[hidden],.warnbox[hidden],.selftest[hidden]{display:none!important}
+.settings summary{cursor:pointer;font-weight:650;color:#dbe6f5;font-size:15px;list-style:none;display:flex;align-items:center;gap:10px}
+.settings summary::-webkit-details-marker{display:none}
+.settings summary::before{content:'+';display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:rgba(56,189,248,.15);color:#7dd3fc;font-weight:700}
+.settings[open] summary::before{content:'-';font-size:16px}
+.settings .body{margin-top:14px;display:grid;gap:12px}
+.grid{display:grid;gap:12px;grid-template-columns:1fr}
+@media (min-width:720px){.grid{grid-template-columns:1fr 1fr}}
+.field{display:flex;flex-direction:column;gap:6px;font-size:12px;color:#9fb0c8}
+.field input{min-height:46px;border-radius:12px;border:1px solid rgba(94,120,160,.45);background:rgba(7,12,22,.7);color:#e6edf7;padding:10px 12px;font-size:16px;font-family:inherit}
+.field input:focus{outline:2px solid rgba(56,189,248,.55);outline-offset:1px}
+.check{display:flex;align-items:center;gap:10px;color:#c9d6ea;font-size:14px}
+.check input{width:20px;height:20px;accent-color:#38bdf8}
+.block-title{font-size:12px;color:#9fb0c8;text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px}
+.id-chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.id-chip{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:12px;border:1px solid rgba(94,120,160,.35);background:rgba(148,163,184,.06);font-size:14px;color:#b9c6da;cursor:pointer;user-select:none}
+.id-chip.on{border-color:rgba(56,189,248,.55);background:rgba(56,189,248,.12);color:#e0f2fe}
+.id-chip input{accent-color:#38bdf8;width:18px;height:18px;margin:0}
+.hint{font-size:12px;color:#8fa3bf;line-height:1.5}
+.log-panel .panel-head{display:flex;align-items:center;margin-bottom:10px}
+.log{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.5;height:190px;overflow:auto;background:rgba(4,8,16,.85);border:1px solid rgba(94,120,160,.25);border-radius:12px;padding:10px}
+.log .line{white-space:pre-wrap;word-break:break-word;color:#9fb0c8}
+.log .line.ok{color:#86efac}
+.log .line.warn{color:#fde68a}
+.log .line.err{color:#fca5a5}
+.log .line.debug{color:#64748b}
+.selftest{background:#04080f;border:1px solid rgba(94,120,160,.3);border-radius:12px;padding:12px;color:#cbd5e1;font-size:12px;white-space:pre-wrap}
+.warnbox{border-left:3px solid #eab308;background:rgba(234,179,8,.09);padding:12px;border-radius:12px;color:#fde68a;font-size:13px;line-height:1.55;margin-bottom:14px}
+.warnbox code{background:rgba(0,0,0,.35);padding:1px 5px;border-radius:5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="head">
+    <div>
+      <h1>CO<sub>2</sub> датчики <span class="accent">Senseair K30</span></h1>
+      <p class="sub">Modbus RTU 0x04 · Web Serial · 9600 8N1 · ThingSpeak</p>
+    </div>
+    <div class="chips">
+      <span class="chip" id="chipSerial"><b>USB</b> не подключено</span>
+      <span class="chip" id="chipWake"><b>Wake</b> —</span>
+      <span class="chip" id="chipCloud"><b>TS</b> —</span>
+      <span class="chip" id="chipCycle"><b>Цикл</b> —</span>
+    </div>
+  </header>
+
+  <div class="warnbox" id="supportWarn" hidden>
+    <b>Web Serial API недоступен в этом браузере.</b><br>
+    Нужен Chrome/Edge для десктопа 89+ или <b>Chrome для Android 158+</b> (Web Serial появился в Android-сборках
+    начиная с Chrome 148 Beta / 158 стабильно). Проверьте:<br>
+    1) страница открыта по <code>https://</code> или <code>http://localhost</code> — по обычному <code>http://</code> API выключен;<br>
+    2) это именно <b>Chrome</b> (не встроенный браузер Honor/Яндекс/VK), при необходимости обновите его в Play Store;<br>
+    3) для теста интерфейса без железа нажмите «Эмуляция».
+  </div>
+
+  <section class="panel controls">
+    <button class="btn primary" id="btnConnect">
+      <span id="btnConnectText">Подключить USB</span><span class="sub" id="btnConnectSub">FTDI / CH340 / CP2102</span>
+    </button>
+    <button class="btn" id="btnRun" disabled>
+      <span id="btnRunText">Старт опроса</span><span class="sub">Wake Lock · лог · облако</span>
+    </button>
+    <button class="btn" id="btnEmu">
+      <span id="btnEmuText">Эмуляция</span><span class="sub">без железа</span>
+    </button>
+    <button class="btn ghost small" id="btnDiag" style="min-height:60px;flex-direction:column;font-size:13px">
+      <span>Диагностика</span><span class="sub" id="diagSub">браузер · порт</span>
+    </button>
+  </section>
+
+  <section class="panel">
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <section class="panel chart-panel">
+    <div class="panel-head">
+      <h2>Динамика CO2, ppm</h2>
+      <div class="row">
+        <button class="btn ghost small" id="btnCsv">Скачать CSV</button>
+        <button class="btn ghost small" id="btnClear">Очистить</button>
+      </div>
+    </div>
+    <div class="chart-box">
+      <canvas id="chart"></canvas>
+      <div class="chart-fallback" id="chartFallback" hidden>Chart.js не загрузился (нет доступа к CDN). Данные продолжают собираться в память, CSV работает.</div>
+    </div>
+  </section>
+
+  <details class="panel settings" id="settingsPanel">
+    <summary>Настройки</summary>
+    <div class="body">
+      <div class="grid">
+        <label class="field"><span>ThingSpeak Channel ID</span>
+          <input id="setChannel" type="number" min="1" inputmode="numeric" step="1">
+        </label>
+        <label class="field"><span>Write API Key</span>
+          <input id="setKey" type="password" placeholder="вставьте Write API Key" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="field"><span>Интервал опроса, с</span>
+          <input id="setInterval" type="number" min="1" step="0.25" inputmode="decimal">
+        </label>
+        <label class="field"><span>Таймаут ответа, мс</span>
+          <input id="setTimeout" type="number" min="150" max="2000" step="10" inputmode="numeric">
+        </label>
+      </div>
+      <label class="check"><input type="checkbox" id="setTsEnabled"> <span>Отправлять в ThingSpeak (не чаще 1 раза в 60 с)</span></label>
+      <div class="ids-block">
+        <div class="block-title">Датчики (Modbus ID): отметьте активные</div>
+        <div class="id-chips" id="idChips"></div>
+        <label class="field"><span>Список ID через запятую (1–247)</span>
+          <input id="setIds" inputmode="numeric" spellcheck="false">
+        </label>
+      </div>
+      <div class="hint" id="tsHint"></div>
+      <div class="hint">Поле для датчика: ID 101 → field1, 102 → field2, 103 → field3, 104 → field4. Все настройки хранятся только в localStorage этого браузера.</div>
+    </div>
+  </details>
+
+  <section class="panel log-panel">
+    <div class="panel-head">
+      <h2>Лог событий</h2>
+      <div class="row" style="margin-left:auto;display:flex;gap:8px">
+        <button class="btn ghost small" id="btnCopyLog">Копировать</button>
+        <button class="btn ghost small" id="btnClearLog">Очистить</button>
+      </div>
+    </div>
+    <div class="log" id="log" role="status" aria-live="polite"></div>
+  </section>
+
+  <pre class="selftest" id="selftest-out" hidden></pre>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+'use strict';
+
+/* =====================================================================
+ * 1. ЧИСТАЯ ЛОГИКА ПРОТОКОЛА (тестируется отдельно, см. tests/)
+ * ===================================================================== */
+
+// ==== PURE-LOGIC-BEGIN ====
+var MODBUS_POLY = 0xA001;
+var SENSOR_FIELD_MAP = Object.freeze({ 101: 1, 102: 2, 103: 3, 104: 4 });
+
+function calcCRC16(bytes) {
+  var crc = 0xFFFF;
+  for (var i = 0; i < bytes.length; i++) {
+    crc ^= bytes[i] & 0xFF;
+    for (var k = 0; k < 8; k++) {
+      crc = (crc & 1) ? ((crc >>> 1) ^ MODBUS_POLY) : (crc >>> 1);
+    }
+  }
+  return crc & 0xFFFF;
+}
+
+function crcBytes(bytes) {
+  var crc = calcCRC16(bytes);
+  return [crc & 0xFF, (crc >>> 8) & 0xFF];
+}
+
+/** Modbus RTU function 0x04, input register 0x0003, 1 register (Senseair K30). */
+function buildReadCommand(sensorId) {
+  var body = [sensorId & 0xFF, 0x04, 0x00, 0x03, 0x00, 0x01];
+  var c = crcBytes(body);
+  return new Uint8Array([body[0], body[1], body[2], body[3], body[4], body[5], c[0], c[1]]);
+}
+
+/** Ответ датчика: [id, 0x04, 0x02, hi, lo, crcL, crcH] */
+function buildResponseFrame(sensorId, value) {
+  var v = Math.max(0, Math.min(0xFFFF, value | 0));
+  var body = [sensorId & 0xFF, 0x04, 0x02, (v >>> 8) & 0xFF, v & 0xFF];
+  var c = crcBytes(body);
+  return new Uint8Array([body[0], body[1], body[2], body[3], body[4], c[0], c[1]]);
+}
+
+/**
+ * Разбор накопленного буфера. Возвращает:
+ *  { status: 'incomplete' }                      — байт ещё мало
+ *  { status: 'ok', value, frame }                — валидный кадр K30
+ *  { status: 'invalid', reason, frame? }         — мусор/битый CRC/исключение Modbus
+ */
+function parseK30Response(buffer, expectedId) {
+  var n = buffer.length;
+  if (n === 0) return { status: 'incomplete' };
+
+  // Modbus exception response: [id, 0x84, code, crcL, crcH]
+  if (n >= 5 && buffer[0] === expectedId && buffer[1] === 0x84) {
+    var ecrc = ((buffer[4] << 8) | buffer[3]) & 0xFFFF;
+    if (calcCRC16([buffer[0], buffer[1], buffer[2]]) === ecrc) {
+      return { status: 'invalid', reason: 'исключение Modbus 0x' + buffer[2].toString(16).padStart(2, '0'), frame: Array.prototype.slice.call(buffer, 0, 5) };
+    }
+  }
+
+  if (n < 7) return { status: 'incomplete' };
+
+  for (var i = 0; i + 7 <= n; i++) {
+    if (buffer[i] !== expectedId || buffer[i + 1] !== 0x04 || buffer[i + 2] !== 0x02) continue;
+    var want = ((buffer[i + 6] << 8) | buffer[i + 5]) & 0xFFFF;
+    if (calcCRC16(Array.prototype.slice.call(buffer, i, i + 5)) === want) {
+      return {
+        status: 'ok',
+        value: buffer[i + 3] * 256 + buffer[i + 4],
+        frame: Array.prototype.slice.call(buffer, i, i + 7)
+      };
+    }
+  }
+  return { status: 'invalid', reason: 'CRC не сошёлся', frame: Array.prototype.slice.call(buffer, 0, 12) };
+}
+
+function fieldForSensor(id) { return SENSOR_FIELD_MAP[id] || 0; }
+
+function co2Level(ppm) {
+  if (typeof ppm !== 'number' || !isFinite(ppm)) return 'idle';
+  if (ppm < 800) return 'ok';
+  if (ppm <= 1200) return 'warn';
+  return 'bad';
+}
+
+function hexBytes(bytes) {
+  var out = [];
+  for (var i = 0; i < bytes.length; i++) out.push((bytes[i] & 0xFF).toString(16).padStart(2, '0').toUpperCase());
+  return out.join(' ');
+}
+// ==== PURE-LOGIC-END ====
+
+/* =====================================================================
+ * 2. ОБЩЕЕ: константы, настройки, утилиты
+ * ===================================================================== */
+
+var TS_MIN_INTERVAL_MS = 60000;   // ThingSpeak: не чаще 1 раза в минуту
+var MAX_POINTS = 500;             // точек на графике
+var FLUSH_GUARD_MS = 40;          // пауза после таймаута, чтобы поздние байты "упали" в пустоту
+var INTER_FRAME_MS = 40;          // пауза между запросами к разным датчикам
+var STORAGE_KEY = 'co2k30.settings.v1';
+var PALETTE = ['#38bdf8', '#a78bfa', '#f472b6', '#fbbf24', '#34d399', '#fb923c', '#e879f9', '#60a5fa'];
+var USB_VID_NAMES = {
+  0x0403: 'FTDI', 0x1a86: 'WCH CH34x', 0x10c4: 'SiLabs CP210x', 0x067b: 'Prolific PL2303',
+  0x2341: 'Arduino', 0x239a: 'Adafruit', 0x303a: 'Espressif', 0x0483: 'STM32'
+};
+
+var DEFAULT_SETTINGS = {
+  ids: [101, 102, 103, 104],
+  activeIds: [101],
+  intervalMs: 6750,
+  timeoutMs: 300,
+  tsChannel: 3594549,
+  tsKey: '',
+  tsEnabled: true
+};
+
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+function nowMs() { return (typeof performance !== 'undefined' ? performance.now() : Date.now()); }
+function timeStr(d) { return d.toLocaleTimeString('ru-RU', { hour12: false }); }
+
+function loadSettings() {
+  var s = {};
+  for (var k in DEFAULT_SETTINGS) s[k] = DEFAULT_SETTINGS[k];
+  try {
+    var raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      var saved = JSON.parse(raw);
+      if (Array.isArray(saved.ids)) {
+        var ids = saved.ids.filter(function (v) { return Number.isInteger(v) && v >= 1 && v <= 247; });
+        if (ids.length) s.ids = ids;
+      }
+      if (Array.isArray(saved.activeIds)) {
+        var act = saved.activeIds.filter(function (v) { return s.ids.indexOf(v) >= 0; });
+        if (act.length) s.activeIds = act;
+      }
+      if (Number.isFinite(saved.intervalMs)) s.intervalMs = Math.max(1000, Math.min(3600000, saved.intervalMs));
+      if (Number.isFinite(saved.timeoutMs)) s.timeoutMs = Math.max(150, Math.min(2000, saved.timeoutMs));
+      if (Number.isFinite(saved.tsChannel) && saved.tsChannel > 0) s.tsChannel = saved.tsChannel;
+      if (typeof saved.tsKey === 'string') s.tsKey = saved.tsKey;
+      if (typeof saved.tsEnabled === 'boolean') s.tsEnabled = saved.tsEnabled;
+    }
+  } catch (e) { /* приватный режим / битый JSON */ }
+  if (!s.activeIds.length) s.activeIds = [s.ids[0]];
+  return s;
+}
+
+function saveSettings() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(app.settings)); } catch (e) { /* ignore */ }
+}
+
+function parseIdList(text) {
+  var seen = {};
+  var out = [];
+  String(text).split(/[^0-9]+/).forEach(function (part) {
+    if (!part) return;
+    var v = parseInt(part, 10);
+    if (v >= 1 && v <= 247 && !seen[v]) { seen[v] = true; out.push(v); }
+  });
+  out.sort(function (a, b) { return a - b; });
+  return out;
+}
+
+var app = {
+  settings: loadSettings(),
+  transport: null,
+  running: false,
+  runToken: 0,
+  wakeLock: null,
+  db: [],
+  lastValues: new Map(),
+  lastTsAttempt: 0,
+  lastTsState: '',
+  tsInFlight: false,
+  waitUntil: 0,
+  chart: null,
+  cardEls: new Map(),
+  linkLostHandled: false
+};
+
+/* =====================================================================
+ * 3. ТРАНСПОРТЫ
+ * ===================================================================== */
+
+/** Базовый класс: накопление байт + ожидание кадра с таймаутом. */
+function ByteTransport() {
+  this._rx = [];
+  this._waiter = null;
+  this._closed = false;
+}
+
+ByteTransport.prototype._push = function (bytes) {
+  for (var i = 0; i < bytes.length; i++) this._rx.push(bytes[i]);
+  if (this._rx.length > 4096) this._rx.splice(0, this._rx.length - 4096);
+  if (this._waiter) this._waiter();
+};
+
+/** Функция для наследников: отправить кадр в устройство. */
+ByteTransport.prototype._send = function () { throw new Error('_send() не реализован'); };
+
+/** Один обмен: очистка буфера -> запрос -> ожидание валидного кадра. */
+ByteTransport.prototype.transact = function (frame, timeoutMs) {
+  var self = this;
+  self._rx.length = 0;
+  var expectedId = frame[0];
+  return Promise.resolve(self._send(frame)).then(function () {
+    return new Promise(function (resolve) {
+      var finished = false;
+      function finish(result) {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        self._waiter = null;
+        resolve(result);
+      }
+      var timer = setTimeout(function () { finish({ status: 'timeout' }); }, timeoutMs);
+      self._waiter = function () {
+        var r = parseK30Response(self._rx, expectedId);
+        if (r.status !== 'incomplete') finish(r);
+      };
+      self._waiter();
+    });
+  }).then(function (result) {
+    // Поздние байты от предыдущего запроса не должны попасть в следующий.
+    return (result.status === 'ok' ? Promise.resolve() : sleep(FLUSH_GUARD_MS)).then(function () {
+      self._rx.length = 0;
+      return result;
+    });
+  });
+};
+
+/* ---------------------------- Web Serial ----------------------------- */
+
+function WebSerialTransport(hooks) {
+  ByteTransport.call(this);
+  this.hooks = hooks || {};
+  this.port = null;
+  this.reader = null;
+  this.writer = null;
+  this.kind = 'usb';
+  this._onDisconnect = null;
+}
+
+WebSerialTransport.prototype = Object.create(ByteTransport.prototype);
+WebSerialTransport.prototype.constructor = WebSerialTransport;
+
+WebSerialTransport.isSupported = function () {
+  return typeof navigator !== 'undefined' && 'serial' in navigator && !!(navigator.serial && navigator.serial.requestPort);
+};
+
+WebSerialTransport.prototype.connect = function () {
+  var self = this;
+  if (!WebSerialTransport.isSupported()) {
+    return Promise.reject(new Error('Web Serial API недоступен в этом браузере'));
+  }
+  return navigator.serial.requestPort().then(function (port) {
+    self.port = port;
+    return self.port.open({
+      baudRate: 9600,
+      dataBits: 8,
+      stopBits: 1,
+      parity: 'none',
+      flowControl: 'none',
+      bufferSize: 1024
+    });
+  }).then(function () {
+    self.writer = self.port.writable.getWriter();
+    self.reader = self.port.readable.getReader();
+    self._onDisconnect = function (ev) {
+      if (ev && ev.target === self.port) self.hooks.onDisconnect('USB-кабель отсоединён (событие disconnect)');
+    };
+    navigator.serial.addEventListener('disconnect', self._onDisconnect);
+    self._pump();
+    return self;
+  });
+};
+
+WebSerialTransport.prototype._pump = function () {
+  var self = this;
+  (function loop() {
+    self.reader.read().then(function (chunk) {
+      if (chunk.done) return;
+      if (chunk.value && chunk.value.length) self._push(chunk.value);
+      loop();
+    }).catch(function (err) {
+      if (!self._closed) self.hooks.onError(err);
+    });
+  })();
+};
+
+WebSerialTransport.prototype._send = function (frame) {
+  if (!this.writer) return Promise.reject(new Error('Порт не открыт'));
+  return this.writer.write(frame);
+};
+
+WebSerialTransport.prototype.info = function () {
+  try { return (this.port && typeof this.port.getInfo === 'function') ? this.port.getInfo() : {}; }
+  catch (e) { return {}; }
+};
+
+WebSerialTransport.prototype.describe = function () {
+  var info = this.info();
+  var vid = info.usbVendorId;
+  var pid = info.usbProductId;
+  if (typeof vid !== 'number') return 'USB-порт (VID/PID не сообщаются)';
+  var name = USB_VID_NAMES[vid] || 'USB';
+  return name + ' VID 0x' + vid.toString(16).toUpperCase() + (typeof pid === 'number' ? ' PID 0x' + pid.toString(16).toUpperCase() : '');
+};
+
+WebSerialTransport.prototype.close = function () {
+  var self = this;
+  this._closed = true;
+  try { if (this._onDisconnect) navigator.serial.removeEventListener('disconnect', this._onDisconnect); } catch (e) { /* ignore */ }
+  return Promise.resolve()
+    .then(function () { return self.reader ? self.reader.cancel() : null; })
+    .catch(function () { return null; })
+    .then(function () {
+      try { if (self.reader) self.reader.releaseLock(); } catch (e) { /* ignore */ }
+      try { if (self.writer) self.writer.releaseLock(); } catch (e) { /* ignore */ }
+      self.reader = null;
+      self.writer = null;
+    })
+    .then(function () { return self.port ? self.port.close() : null; })
+    .catch(function () { return null; })
+    .then(function () { self.port = null; });
+};
+
+/* ------------------------------ Эмулятор ------------------------------ */
+
+function EmulatorTransport(hooks) {
+  ByteTransport.call(this);
+  this.hooks = hooks || {};
+  this.kind = 'emu';
+  this._levels = new Map();
+  this._alive = false;
+}
+
+EmulatorTransport.prototype = Object.create(ByteTransport.prototype);
+EmulatorTransport.prototype.constructor = EmulatorTransport;
+
+EmulatorTransport.prototype.connect = function () {
+  this._alive = true;
+  this._levels = new Map([[101, 640], [102, 910], [103, 1180], [104, 520]]);
+  this.hooks.onDisconnect = this.hooks.onDisconnect || function () {};
+  return Promise.resolve(this);
+};
+
+EmulatorTransport.prototype._send = function (frame) {
+  var self = this;
+  var id = frame[0];
+  var okCrc = calcCRC16([frame[0], frame[1], frame[2], frame[3], frame[4], frame[5]]) === (((frame[7] << 8) | frame[6]) & 0xFFFF);
+  if (!okCrc) return Promise.reject(new Error('Эмулятор: запрос с неверной CRC'));
+
+  return sleep(16 + Math.random() * 24).then(function () {
+    if (!self._alive) return;
+    if (Math.random() < 0.04) return;                       // иногда имитируем молчание датчика
+    var base = self._levels.has(id) ? self._levels.get(id) : 700;
+    var next = Math.round(base + (Math.random() - 0.5) * 90);
+    next = Math.max(380, Math.min(2200, next));
+    self._levels.set(id, next);
+    var resp = buildResponseFrame(id, next);
+    self._push(resp.subarray(0, 3));                        // дробим, как настоящий USB-UART
+    setTimeout(function () { if (self._alive) self._push(resp.subarray(3)); }, 5 + Math.random() * 12);
+  });
+};
+
+EmulatorTransport.prototype.close = function () {
+  this._alive = false;
+  this._closed = true;
+  return Promise.resolve();
+};
+
+EmulatorTransport.prototype.describe = function () { return 'Эмулятор датчиков 101-104'; };
+
+/* =====================================================================
+ * 4. UI: карточки, чипы, лог
+ * ===================================================================== */
+
+var el = {};
+
+function setChip(node, label, text, cls) {
+  if (!node) return;
+  node.textContent = '';
+  var b = document.createElement('b');
+  b.textContent = label + ' ';
+  node.appendChild(b);
+  node.appendChild(document.createTextNode(text));
+  node.className = 'chip' + (cls ? ' ' + cls : '');
+}
+
+function log(msg, level) {
+  var box = el.log;
+  if (!box) return;
+  var line = document.createElement('div');
+  line.className = 'line ' + (level || 'info');
+  line.textContent = '[' + timeStr(new Date()) + '] ' + msg;
+  box.appendChild(line);
+  while (box.childElementCount > 400) box.removeChild(box.firstChild);
+  box.scrollTop = box.scrollHeight;
+}
+
+function renderCards() {
+  var box = el.cards;
+  box.textContent = '';
+  app.cardEls.clear();
+  app.settings.ids.forEach(function (id) {
+    var field = fieldForSensor(id);
+    var card = document.createElement('article');
+    card.className = 'card idle';
+    card.setAttribute('data-id', String(id));
+
+    var top = document.createElement('div');
+    top.className = 'card-top';
+    var dot = document.createElement('span'); dot.className = 'dot';
+    var title = document.createElement('span'); title.className = 'card-title'; title.textContent = 'ID ' + id;
+    var tag = document.createElement('span'); tag.className = 'card-tag'; tag.textContent = field ? 'field' + field : 'no field';
+    top.appendChild(dot); top.appendChild(title); top.appendChild(tag);
+
+    var ppm = document.createElement('div'); ppm.className = 'ppm'; ppm.textContent = '—';
+    var unit = document.createElement('div'); unit.className = 'ppm-unit'; unit.textContent = 'ppm CO2';
+    var foot = document.createElement('div'); foot.className = 'card-foot';
+    var last = document.createElement('span'); last.className = 'last-time'; last.textContent = 'нет данных';
+    var state = document.createElement('span'); state.className = 'card-state'; state.textContent = 'ожидание';
+    foot.appendChild(last); foot.appendChild(state);
+
+    card.appendChild(top); card.appendChild(ppm); card.appendChild(unit); card.appendChild(foot);
+    box.appendChild(card);
+    app.cardEls.set(id, card);
+  });
+  app.lastValues.forEach(function (rec, id) { paintCard(id, rec); });
+}
+
+function paintCard(id, rec) {
+  var card = app.cardEls.get(id);
+  if (!card || !rec) return;
+  card.querySelector('.ppm').textContent = String(rec.value);
+  card.querySelector('.last-time').textContent = timeStr(rec.at);
+  card.querySelector('.card-state').textContent = 'OK';
+  card.classList.remove('idle', 'noanswer', 'ok', 'warn', 'bad');
+  card.classList.add(co2Level(rec.value));
+  card.setAttribute('data-last-at', String(rec.at.getTime()));
+}
+
+function markNoAnswer(id) {
+  var card = app.cardEls.get(id);
+  if (!card) return;
+  card.classList.add('noanswer');
+  card.querySelector('.card-state').textContent = 'нет ответа';
+}
+
+function tickUI() {
+  var now = Date.now();
+  var staleMs = Math.max(30000, app.settings.intervalMs * 3);
+  app.cardEls.forEach(function (card, id) {
+    var raw = card.getAttribute('data-last-at');
+    if (!raw) return;
+    var age = now - parseInt(raw, 10);
+    card.classList.toggle('stale', age > staleMs);
+  });
+
+  if (app.waitUntil) {
+    var left = Math.max(0, (app.waitUntil - nowMs()) / 1000);
+    setChip(el.chipCycle, 'Цикл', left > 0 ? 'через ' + left.toFixed(1) + ' с' : 'сейчас', 'busy');
+  } else if (!app.running) {
+    setChip(el.chipCycle, 'Цикл', '—', '');
+  }
+
+  if (app.settings.tsEnabled && app.settings.tsKey) {
+    var dt = Date.now() - app.lastTsAttempt;
+    var wait = Math.max(0, Math.ceil((TS_MIN_INTERVAL_MS - dt) / 1000));
+    setChip(el.chipCloud, 'TS', wait > 0 ? 'след. через ' + wait + ' с' : 'готово', app.lastTsState || '');
+  } else {
+    setChip(el.chipCloud, 'TS', app.settings.tsEnabled ? 'нет ключа' : 'выключено', 'warn');
+  }
+}
+
+/* =====================================================================
+ * 5. График и CSV
+ * ===================================================================== */
+
+function initChart() {
+  var canvas = el.chart;
+  if (typeof Chart === 'undefined') {
+    el.chartFallback.hidden = false;
+    canvas.hidden = true;
+    log('Chart.js не загрузился (нет доступа к CDN) — график отключён, CSV работает', 'warn');
+    return;
+  }
+  app.chart = new Chart(canvas.getContext('2d'), {
+    type: 'line',
+    data: { datasets: [] },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      parsing: false,
+      normalized: true,
+      interaction: { mode: 'nearest', intersect: false },
+      scales: {
+        x: {
+          type: 'linear',
+          ticks: {
+            color: '#8fa3bf',
+            maxTicksLimit: 6,
+            callback: function (value) { return timeStr(new Date(value)); }
+          },
+          grid: { color: 'rgba(143,163,191,0.12)' }
+        },
+        y: {
+          suggestedMin: 400,
+          suggestedMax: 1600,
+          ticks: { color: '#8fa3bf' },
+          grid: { color: 'rgba(143,163,191,0.12)' },
+          title: { display: true, text: 'ppm', color: '#8fa3bf' }
+        }
+      },
+      plugins: {
+        legend: { labels: { color: '#cbd5e1', boxWidth: 12, usePointStyle: true } },
+        tooltip: {
+          callbacks: {
+            title: function (items) { return items.length ? timeStr(new Date(items[0].parsed.x)) : ''; }
+          }
+        }
+      }
+    }
+  });
+  syncChartDatasets();
+}
+
+function syncChartDatasets() {
+  if (!app.chart) return;
+  var olds = new Map();
+  app.chart.data.datasets.forEach(function (ds) { if (ds.sensorId) olds.set(ds.sensorId, ds.data); });
+  var ids = app.settings.ids.slice().sort(function (a, b) { return a - b; });
+  app.chart.data.datasets = ids.map(function (id, idx) {
+    var color = PALETTE[idx % PALETTE.length];
+    return {
+      sensorId: id,
+      label: 'ID ' + id,
+      data: olds.get(id) || [],
+      borderColor: color,
+      backgroundColor: color,
+      borderWidth: 2,
+      pointRadius: 0,
+      tension: 0.3,
+      spanGaps: false
+    };
+  });
+  app.chart.update('none');
+}
+
+function appendChartPoint(point) {
+  if (!app.chart) return;
+  app.chart.data.datasets.forEach(function (ds) {
+    var v = point.values[ds.sensorId];
+    if (typeof v === 'number') ds.data.push({ x: point.t, y: v });
+    if (ds.data.length > MAX_POINTS) ds.data.splice(0, ds.data.length - MAX_POINTS);
+  });
+  app.chart.update('none');
+}
+
+function clearData() {
+  app.db.length = 0;
+  app.lastValues.clear();
+  if (app.chart) {
+    app.chart.data.datasets.forEach(function (ds) { ds.data.length = 0; });
+    app.chart.update('none');
+  }
+  app.cardEls.forEach(function (card) {
+    card.className = 'card idle';
+    card.removeAttribute('data-last-at');
+    card.querySelector('.ppm').textContent = '—';
+    card.querySelector('.last-time').textContent = 'нет данных';
+    card.querySelector('.card-state').textContent = 'ожидание';
+  });
+  log('Данные графика очищены');
+}
+
+function csvCell(v) {
+  var s = String(v);
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+function buildCsvText() {
+  var ids = app.settings.ids.slice().sort(function (a, b) { return a - b; });
+  if (!app.db.length) return '';
+  var head = ['time_ms', 'time_local', 'time_iso'];
+  ids.forEach(function (id) { head.push('id_' + id); });
+  var lines = [head.map(csvCell).join(',')];
+  app.db.forEach(function (p) {
+    var d = new Date(p.t);
+    var row = [p.t, d.toLocaleString('ru-RU'), d.toISOString()];
+    ids.forEach(function (id) {
+      row.push(typeof p.values[id] === 'number' ? p.values[id] : '');
+    });
+    lines.push(row.map(csvCell).join(','));
+  });
+  return '\uFEFF' + lines.join('\r\n');
+}
+
+function downloadCsv() {
+  var csv = buildCsvText();
+  if (!csv) { log('Нет данных для экспорта', 'warn'); return; }
+  var ids = app.settings.ids;
+  var blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  var stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  a.href = url;
+  a.download = 'co2_k30_' + stamp + '.csv';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(function () { URL.revokeObjectURL(url); }, 3000);
+  log('CSV сохранён: ' + app.db.length + ' точек, ' + ids.length + ' датчиков', 'ok');
+}
+
+/* =====================================================================
+ * 6. Wake Lock
+ * ===================================================================== */
+
+function requestWakeLock() {
+  if (!('wakeLock' in navigator) || !navigator.wakeLock) {
+    setChip(el.chipWake, 'Wake', 'не поддерживается', 'warn');
+    return Promise.resolve();
+  }
+  return navigator.wakeLock.request('screen').then(function (lock) {
+    app.wakeLock = lock;
+    lock.addEventListener('release', function () {
+      app.wakeLock = null;
+      setChip(el.chipWake, 'Wake', 'освобождён', '');
+    });
+    setChip(el.chipWake, 'Wake', 'активен', 'ok');
+    log('Wake Lock активен — экран не погаснет', 'ok');
+  }).catch(function (err) {
+    setChip(el.chipWake, 'Wake', 'ошибка', 'err');
+    log('Wake Lock недоступен: ' + (err && err.message ? err.message : err), 'warn');
+  });
+}
+
+function releaseWakeLock() {
+  var lock = app.wakeLock;
+  app.wakeLock = null;
+  if (lock) {
+    Promise.resolve(lock.release()).catch(function () {});
+  }
+  setChip(el.chipWake, 'Wake', 'выключен', '');
+}
+
+/* =====================================================================
+ * 7. Опрос
+ * ===================================================================== */
+
+function activeIds() {
+  return app.settings.activeIds.filter(function (id) { return app.settings.ids.indexOf(id) >= 0; });
+}
+
+function sleepWhile(ms, keepAlive) {
+  var end = nowMs() + ms;
+  app.waitUntil = end;
+  function loop() {
+    if (!keepAlive()) { app.waitUntil = 0; return Promise.resolve(false); }
+    var left = end - nowMs();
+    if (left <= 0) { app.waitUntil = 0; return Promise.resolve(true); }
+    return sleep(Math.min(200, Math.max(16, left))).then(loop);
+  }
+  return loop();
+}
+
+function pollCycle(token) {
+  var ids = activeIds();
+  var answers = [];
+  var chain = Promise.resolve();
+
+  ids.forEach(function (id, index) {
+    chain = chain.then(function () {
+      if (!app.running || token !== app.runToken) return null;
+      return index > 0 ? sleep(INTER_FRAME_MS) : Promise.resolve();
+    }).then(function () {
+      if (!app.running || token !== app.runToken) return null;
+      return app.transport.transact(buildReadCommand(id), app.settings.timeoutMs).then(function (res) {
+        var at = new Date();
+        if (res.status === 'ok') {
+          answers.push({ id: id, value: res.value, at: at });
+          app.lastValues.set(id, { value: res.value, at: at });
+          paintCard(id, app.lastValues.get(id));
+        } else if (res.status === 'timeout') {
+          log('Нет ответа от датчика ID ' + id, 'warn');
+          markNoAnswer(id);
+        } else {
+          var extra = res.frame ? ' [' + hexBytes(res.frame) + ']' : '';
+          log('Нет ответа от датчика ID ' + id + ' (' + res.reason + ')' + extra, 'warn');
+          markNoAnswer(id);
+        }
+      });
+    });
+  });
+
+  return chain.then(function () { return answers; });
+}
+
+async function pollLoop(token) {
+  while (app.running && token === app.runToken) {
+    var answers;
+    try {
+      answers = await pollCycle(token);
+    } catch (err) {
+      log('Ошибка обмена: ' + (err && err.message ? err.message : err), 'err');
+      await handleLinkLost('ошибка чтения/записи порта');
+      return;
+    }
+    if (!app.running || token !== app.runToken) return;
+    if (!answers) return;
+
+    if (!answers.length) {
+      log('Ни один датчик не ответил — точка не записана, пауза 500 мс', 'warn');
+      if (!(await sleepWhile(500, alive(token)))) return;
+      continue;
+    }
+
+    recordPoint(answers);
+    sendThingSpeak(answers).catch(function (e) {
+      log('ThingSpeak: внутренняя ошибка ' + (e && e.message ? e.message : e), 'err');
+    });
+    if (!(await sleepWhile(app.settings.intervalMs, alive(token)))) return;
+  }
+}
+
+function alive(token) {
+  return function () { return app.running && token === app.runToken; };
+}
+
+function recordPoint(answers) {
+  var point = { t: Date.now(), values: {} };
+  var parts = [];
+  answers.forEach(function (a) {
+    point.values[a.id] = a.value;
+    parts.push(a.id + '=' + a.value);
+  });
+  app.db.push(point);
+  if (app.db.length > MAX_POINTS) app.db.splice(0, app.db.length - MAX_POINTS);
+  appendChartPoint(point);
+  log('Точка записана: ' + parts.join(' ') + ' ppm', 'debug');
+}
+
+function sendThingSpeak(answers) {
+  if (app.tsInFlight) return Promise.resolve();
+  var s = app.settings;
+  if (!s.tsEnabled) return Promise.resolve();
+  var key = (s.tsKey || '').trim();
+  if (!key) return Promise.resolve();
+  if (Date.now() - app.lastTsAttempt < TS_MIN_INTERVAL_MS) return Promise.resolve();
+
+  var params = new URLSearchParams();
+  params.set('api_key', key);
+  var used = [];
+  answers.forEach(function (a) {
+    var f = fieldForSensor(a.id);
+    if (f) { params.set('field' + f, String(a.value)); used.push('field' + f + '=' + a.value); }
+  });
+  if (!used.length) { log('ThingSpeak: среди ответивших нет ID 101-104 — пропуск', 'warn'); return Promise.resolve(); }
+
+  app.tsInFlight = true;
+  app.lastTsAttempt = Date.now();
+  app.lastTsState = 'busy';
+  var url = 'https://api.thingspeak.com/update?' + params.toString();
+  var ctrl = new AbortController();
+  var timer = setTimeout(function () { ctrl.abort(); }, 12000);
+  log('ThingSpeak: отправка ' + used.join(', '));
+
+  return fetch(url, { method: 'GET', mode: 'cors', signal: ctrl.signal, cache: 'no-store' })
+    .then(function (resp) {
+      return resp.text().then(function (text) {
+        return { ok: resp.ok, status: resp.status, text: text.trim() };
+      });
+    })
+    .then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      if (r.text === '0' || r.text === '') {
+        app.lastTsState = 'warn';
+        log('ThingSpeak: точка не принята (0) — проверьте Write API Key и лимит 15 с между записями', 'warn');
+      } else {
+        app.lastTsState = 'ok';
+        log('ThingSpeak: отправлено, entry ' + r.text, 'ok');
+      }
+    })
+    .catch(function (err) {
+      app.lastTsState = 'err';
+      var msg = (err && err.name === 'AbortError') ? 'таймаут 12 с' : (err && err.message ? err.message : String(err));
+      log('Ошибка отправки в ThingSpeak: ' + msg, 'err');
+    })
+    .then(function () {
+      clearTimeout(timer);
+      app.tsInFlight = false;
+      tickUI();
+    });
+}
+
+/* =====================================================================
+ * 8. Подключение / отключение / старт / стоп
+ * ===================================================================== */
+
+function connectSerial() {
+  if (app.transport) return;
+  if (!WebSerialTransport.isSupported()) {
+    el.supportWarn.hidden = false;
+    log('Web Serial API недоступен: нужен HTTPS и Chrome 158+ (Android) / 89+ (десктоп)', 'err');
+    return;
+  }
+  var t = new WebSerialTransport({
+    onDisconnect: function (reason) { handleLinkLost(reason); },
+    onError: function (err) { handleLinkLost(err && err.message ? err.message : 'ошибка чтения порта'); }
+  });
+  setChip(el.chipSerial, 'USB', 'открытие…', 'busy');
+  log('Запрос доступа к последовательному порту (выберите устройство в системном окне)…');
+
+  t.connect().then(function () {
+    app.transport = t;
+    setChip(el.chipSerial, 'USB', 'подключено', 'ok');
+    log('Порт открыт: ' + t.describe() + ' · 9600 8N1 · без flow control', 'ok');
+    el.supportWarn.hidden = true;
+    refreshButtons();
+  }).catch(function (err) {
+    setChip(el.chipSerial, 'USB', 'нет соединения', 'err');
+    if (err && err.name === 'NotFoundError') {
+      log('Выбор устройства отменён', 'warn');
+    } else {
+      log('Не удалось открыть порт: ' + (err && err.message ? err.message : err) +
+        '. Порт может быть занят MATLAB/терминалом — закройте его.', 'err');
+    }
+    refreshButtons();
+  });
+}
+
+function disconnect() {
+  var t = app.transport;
+  app.transport = null;
+  var closing = t ? Promise.resolve(t.close()).catch(function (e) {
+    log('Закрытие порта: ' + (e && e.message ? e.message : e), 'warn');
+  }) : Promise.resolve();
+  return closing.then(function () {
+    setChip(el.chipSerial, 'USB', 'не подключено', '');
+    refreshButtons();
+    tickUI();
+  });
+}
+
+function stopPolling() {
+  if (!app.running) { refreshButtons(); return Promise.resolve(); }
+  app.running = false;
+  app.runToken += 1;
+  app.waitUntil = 0;
+  releaseWakeLock();
+  refreshButtons();
+  log('Опрос остановлен');
+  return Promise.resolve();
+}
+
+function handleLinkLost(reason) {
+  if (app.linkLostHandled) return;
+  app.linkLostHandled = true;
+  log('Связь потеряна: ' + reason, 'err');
+  stopPolling().then(function () { return disconnect(); }).then(function () {
+    setChip(el.chipSerial, 'USB', 'отключено', 'err');
+    log('Проверьте кабель и нажмите «Подключить USB» снова', 'warn');
+    app.linkLostHandled = false;
+  });
+}
+
+function startPolling() {
+  if (app.running) return Promise.resolve();
+  var ids = activeIds();
+  if (!ids.length) { log('Не выбран ни один датчик — отметьте ID в настройках', 'warn'); return Promise.resolve(); }
+  if (!app.transport) { log('Сначала подключите USB-порт или включите эмуляцию', 'warn'); return Promise.resolve(); }
+
+  app.running = true;
+  app.runToken += 1;
+  var token = app.runToken;
+  refreshButtons();
+  return requestWakeLock().then(function () {
+    log('Старт опроса: ID ' + ids.join(', ') + ' · интервал ' + (app.settings.intervalMs / 1000).toFixed(2) +
+      ' с · таймаут ' + app.settings.timeoutMs + ' мс', 'ok');
+    pollLoop(token);
+  });
+}
+
+function toggleEmulation() {
+  if (app.transport && app.transport.kind === 'emu') {
+    stopPolling().then(function () { return disconnect(); });
+    return;
+  }
+  if (app.transport) { log('Сначала отключите USB-порт', 'warn'); return; }
+  var t = new EmulatorTransport({
+    onDisconnect: function (reason) { handleLinkLost(reason); },
+    onError: function (err) { handleLinkLost(err && err.message ? err.message : 'ошибка эмулятора'); }
+  });
+  t.connect().then(function () {
+    app.transport = t;
+    setChip(el.chipSerial, 'USB', 'эмуляция', 'busy');
+    log('Эмуляция включена: виртуальные датчики, ~4% пропусков ответа', 'ok');
+    refreshButtons();
+    startPolling();
+  });
+}
+
+function refreshButtons() {
+  var usb = !!(app.transport && app.transport.kind === 'usb');
+  var emu = !!(app.transport && app.transport.kind === 'emu');
+  el.btnConnectText.textContent = usb ? 'Отключить USB' : 'Подключить USB';
+  el.btnConnect.classList.toggle('danger', usb);
+  el.btnConnect.classList.toggle('primary', !usb);
+  el.btnEmuText.textContent = emu ? 'Стоп эмуляции' : 'Эмуляция';
+  el.btnEmu.classList.toggle('danger', emu);
+  el.btnRunText.textContent = app.running ? 'Стоп опроса' : 'Старт опроса';
+  el.btnRun.classList.toggle('danger', app.running);
+  el.btnRun.disabled = !app.transport;
+}
+
+/* =====================================================================
+ * 9. Настройки UI
+ * ===================================================================== */
+
+function renderIdChips() {
+  el.idChips.textContent = '';
+  app.settings.ids.forEach(function (id) {
+    var label = document.createElement('label');
+    var on = app.settings.activeIds.indexOf(id) >= 0;
+    label.className = 'id-chip' + (on ? ' on' : '');
+    var cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = on;
+    cb.addEventListener('change', function () {
+      var set = app.settings.activeIds.slice();
+      var i = set.indexOf(id);
+      if (cb.checked && i < 0) set.push(id);
+      if (!cb.checked && i >= 0) set.splice(i, 1);
+      if (!set.length) {
+        cb.checked = true;
+        log('Должен быть выбран хотя бы один датчик', 'warn');
+        return;
+      }
+      set.sort(function (a, b) { return a - b; });
+      app.settings.activeIds = set;
+      label.classList.toggle('on', cb.checked);
+      saveSettings();
+      syncChartDatasets();
+    });
+    var text = document.createElement('span');
+    text.textContent = 'ID ' + id;
+    label.appendChild(cb);
+    label.appendChild(text);
+    el.idChips.appendChild(label);
+  });
+}
+
+function updateTsHint() {
+  var s = app.settings;
+  var key = (s.tsKey || '').trim();
+  var text = 'Канал: https://thingspeak.com/channels/' + s.tsChannel;
+  if (!s.tsEnabled) text += ' · отправка выключена';
+  else if (!key) text += ' · ключ не задан — в облако ничего не уходит';
+  else text += ' · ключ задан (…' + key.slice(-4) + '), не чаще 1 раза в 60 с';
+  el.tsHint.textContent = text;
+}
+
+function bindSettings() {
+  var s = app.settings;
+
+  el.setChannel.value = String(s.tsChannel);
+  el.setChannel.addEventListener('change', function () {
+    var v = parseInt(el.setChannel.value, 10);
+    if (v > 0) s.tsChannel = v;
+    el.setChannel.value = String(s.tsChannel);
+    saveSettings();
+    updateTsHint();
+  });
+
+  el.setKey.value = s.tsKey;
+  el.setKey.addEventListener('input', function () {
+    s.tsKey = el.setKey.value.trim();
+    saveSettings();
+    updateTsHint();
+  });
+
+  el.setInterval.value = String(s.intervalMs / 1000);
+  el.setInterval.addEventListener('change', function () {
+    var sec = parseFloat(el.setInterval.value);
+    if (Number.isFinite(sec)) s.intervalMs = Math.round(Math.max(1, Math.min(3600, sec)) * 1000);
+    el.setInterval.value = String(s.intervalMs / 1000);
+    saveSettings();
+    log('Интервал опроса: ' + (s.intervalMs / 1000).toFixed(2) + ' с');
+  });
+
+  el.setTimeout.value = String(s.timeoutMs);
+  el.setTimeout.addEventListener('change', function () {
+    var v = parseInt(el.setTimeout.value, 10);
+    if (Number.isFinite(v)) s.timeoutMs = Math.max(150, Math.min(2000, v));
+    el.setTimeout.value = String(s.timeoutMs);
+    saveSettings();
+    log('Таймаут ответа: ' + s.timeoutMs + ' мс');
+  });
+
+  el.setTsEnabled.checked = s.tsEnabled;
+  el.setTsEnabled.addEventListener('change', function () {
+    s.tsEnabled = el.setTsEnabled.checked;
+    saveSettings();
+    updateTsHint();
+    tickUI();
+  });
+
+  el.setIds.value = s.ids.join(',');
+  el.setIds.addEventListener('change', function () {
+    var ids = parseIdList(el.setIds.value);
+    if (!ids.length) {
+      log('Нужен хотя бы один ID в диапазоне 1–247', 'warn');
+      el.setIds.value = s.ids.join(',');
+      return;
+    }
+    s.ids = ids;
+    s.activeIds = s.activeIds.filter(function (id) { return ids.indexOf(id) >= 0; });
+    if (!s.activeIds.length) s.activeIds = [ids[0]];
+    el.setIds.value = ids.join(',');
+    renderIdChips();
+    renderCards();
+    syncChartDatasets();
+    saveSettings();
+  });
+
+  updateTsHint();
+}
+
+/* =====================================================================
+ * 10. Диагностика и самопроверка протокола
+ * ===================================================================== */
+
+function updateDiagnostics() {
+  var sup = WebSerialTransport.isSupported();
+  el.diagSub.textContent = (sup ? 'serial OK' : 'serial НЕТ') + ' · ' + (window.isSecureContext ? 'https' : 'http!');
+  if (!sup) el.supportWarn.hidden = false;
+}
+
+function runSelfTests() {
+  var results = [];
+  function test(name, fn) {
+    try { fn(); results.push({ ok: true, name: name }); }
+    catch (e) { results.push({ ok: false, name: name, error: e && e.message ? e.message : String(e) }); }
+  }
+  function eq(actual, expected, what) {
+    if (actual !== expected) throw new Error((what || 'значение') + ': ожидалось ' + expected + ', получено ' + actual);
+  }
+
+  test('CRC16: известный вектор Modbus 01 03 00 00 00 0A -> C5 CD', function () {
+    var crc = calcCRC16([0x01, 0x03, 0x00, 0x00, 0x00, 0x0A]);
+    eq((crc & 0xFF).toString(16).toUpperCase() + ' ' + ((crc >> 8) & 0xFF).toString(16).toUpperCase(), 'C5 CD');
+  });
+
+  test('Запрос K30 для ID 254 = FE 04 00 03 00 01 D5 C5', function () {
+    eq(hexBytes(buildReadCommand(254)), 'FE 04 00 03 00 01 D5 C5');
+  });
+
+  test('Запрос для ID 101 = 65 04 00 03 00 01 C9 EE', function () {
+    eq(hexBytes(buildReadCommand(101)), '65 04 00 03 00 01 C9 EE');
+  });
+
+  test('Ответ 400 ppm строится как 65 04 02 01 90 C9 04', function () {
+    eq(Array.prototype.join.call(buildResponseFrame(101, 400), ' '), '101 4 2 1 144 201 4');
+  });
+
+  test('Парсер: целый кадр -> 1234 ppm', function () {
+    var r = parseK30Response(Array.prototype.slice.call(buildResponseFrame(102, 1234)), 102);
+    eq(r.status, 'ok');
+    eq(r.value, 1234);
+  });
+
+  test('Парсер: кадр приходит кусками 3 + 2 + 2 байта', function () {
+    var frame = Array.prototype.slice.call(buildResponseFrame(103, 987));
+    var buf = [];
+    buf = buf.concat(frame.slice(0, 3));
+    eq(parseK30Response(buf, 103).status, 'incomplete');
+    buf = buf.concat(frame.slice(3, 5));
+    eq(parseK30Response(buf, 103).status, 'incomplete');
+    buf = buf.concat(frame.slice(5, 7));
+    var r = parseK30Response(buf, 103);
+    eq(r.status, 'ok');
+    eq(r.value, 987);
+  });
+
+  test('Парсер: битый CRC отбраковывается', function () {
+    var frame = Array.prototype.slice.call(buildResponseFrame(101, 900));
+    frame[5] = frame[5] ^ 0xFF;
+    eq(parseK30Response(frame, 101).status, 'invalid');
+  });
+
+  test('Парсер: чужой адрес не принимается', function () {
+    eq(parseK30Response(Array.prototype.slice.call(buildResponseFrame(102, 900)), 101).status, 'invalid');
+  });
+
+  test('Парсер: исключение Modbus 0x84 распознаётся', function () {
+    var body = [101, 0x84, 0x02];
+    var c = crcBytes(body);
+    var r = parseK30Response([101, 0x84, 0x02, c[0], c[1]], 101);
+    eq(r.status, 'invalid');
+    if (r.reason.indexOf('исключение') < 0) throw new Error('причина не распознана: ' + r.reason);
+  });
+
+  test('Маппинг ThingSpeak: 101->field1 … 104->field4', function () {
+    eq(fieldForSensor(101), 1);
+    eq(fieldForSensor(102), 2);
+    eq(fieldForSensor(103), 3);
+    eq(fieldForSensor(104), 4);
+    eq(fieldForSensor(105), 0);
+  });
+
+  test('Пороги индикации: <800 зелёный, 800–1200 жёлтый, >1200 красный', function () {
+    eq(co2Level(799), 'ok');
+    eq(co2Level(800), 'warn');
+    eq(co2Level(1200), 'warn');
+    eq(co2Level(1201), 'bad');
+  });
+
+  test('Разбор списка ID: "101, 105 102;103,999" -> 101,102,103,105', function () {
+    eq(parseIdList('101, 105 102;103,999').join(','), '101,102,103,105');
+  });
+
+  return results;
+}
+
+function startAutotest() {
+  app.settings.activeIds = [101, 102, 103, 104];
+  app.settings.intervalMs = 400;
+  app.settings.timeoutMs = 300;
+  renderIdChips();
+  syncChartDatasets();
+  toggleEmulation();
+
+  setTimeout(function () {
+    var values = {};
+    app.lastValues.forEach(function (v, k) { values[k] = v.value; });
+    var csv = buildCsvText();
+    var res = {
+      points: app.db.length,
+      values: values,
+      chartDatasets: app.chart ? app.chart.data.datasets.length : 0,
+      chartPoints: app.chart && app.chart.data.datasets[0] ? app.chart.data.datasets[0].data.length : 0,
+      logLines: el.log.childElementCount,
+      csvHeader: csv ? csv.replace('\uFEFF', '').split('\r\n')[0] : '',
+      csvRows: csv ? csv.split('\r\n').length : 0,
+      usbChip: el.chipSerial.textContent,
+      runBtn: el.btnRunText.textContent
+    };
+    stopPolling();
+    setTimeout(function () {
+      res.runningAfterStop = app.running;
+      res.runBtnAfterStop = el.btnRunText.textContent;
+      res.wakeChip = el.chipWake.textContent;
+      el.selftestOut.hidden = false;
+      el.selftestOut.textContent += '\n--- autotest ---\n' + JSON.stringify(res, null, 1);
+      document.title = (res.points > 0 && res.runningAfterStop === false) ? 'AUTOTEST-OK' : 'AUTOTEST-FAIL';
+    }, 350);
+  }, 3200);
+}
+
+/* =====================================================================
+ * 11. Инициализация
+ * ===================================================================== */
+
+function cacheEls() {
+  el.cards = document.getElementById('cards');
+  el.log = document.getElementById('log');
+  el.chipSerial = document.getElementById('chipSerial');
+  el.chipWake = document.getElementById('chipWake');
+  el.chipCloud = document.getElementById('chipCloud');
+  el.chipCycle = document.getElementById('chipCycle');
+  el.btnConnect = document.getElementById('btnConnect');
+  el.btnConnectText = document.getElementById('btnConnectText');
+  el.btnRun = document.getElementById('btnRun');
+  el.btnRunText = document.getElementById('btnRunText');
+  el.btnEmu = document.getElementById('btnEmu');
+  el.btnEmuText = document.getElementById('btnEmuText');
+  el.btnCsv = document.getElementById('btnCsv');
+  el.btnClear = document.getElementById('btnClear');
+  el.chart = document.getElementById('chart');
+  el.chartFallback = document.getElementById('chartFallback');
+  el.supportWarn = document.getElementById('supportWarn');
+  el.tsHint = document.getElementById('tsHint');
+  el.setChannel = document.getElementById('setChannel');
+  el.setKey = document.getElementById('setKey');
+  el.setInterval = document.getElementById('setInterval');
+  el.setTimeout = document.getElementById('setTimeout');
+  el.setTsEnabled = document.getElementById('setTsEnabled');
+  el.setIds = document.getElementById('setIds');
+  el.idChips = document.getElementById('idChips');
+  el.diagSub = document.getElementById('diagSub');
+  el.btnClearLog = document.getElementById('btnClearLog');
+  el.btnCopyLog = document.getElementById('btnCopyLog');
+  el.btnDiag = document.getElementById('btnDiag');
+  el.selftestOut = document.getElementById('selftest-out');
+}
+
+function bindButtons() {
+  el.btnConnect.addEventListener('click', function () {
+    if (app.transport && app.transport.kind === 'usb') stopPolling().then(disconnect);
+    else if (app.transport) log('Сначала остановите эмуляцию', 'warn');
+    else connectSerial();
+  });
+
+  el.btnRun.addEventListener('click', function () {
+    if (app.running) stopPolling();
+    else startPolling();
+  });
+
+  el.btnEmu.addEventListener('click', toggleEmulation);
+
+  el.btnCsv.addEventListener('click', downloadCsv);
+  el.btnClear.addEventListener('click', clearData);
+
+  el.btnClearLog.addEventListener('click', function () { el.log.textContent = ''; });
+
+  el.btnCopyLog.addEventListener('click', function () {
+    var text = Array.prototype.map.call(el.log.children, function (n) { return n.textContent; }).join('\n');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { log('Лог скопирован в буфер обмена', 'ok'); },
+        function () { log('Не удалось скопировать лог', 'warn'); });
+    } else {
+      log('Буфер обмена недоступен', 'warn');
+    }
+  });
+
+  document.getElementById('btnDiag').addEventListener('click', function () {
+    log('UA: ' + navigator.userAgent, 'debug');
+    log('secureContext=' + window.isSecureContext + ' · serial=' + WebSerialTransport.isSupported() +
+      ' · wakeLock=' + ('wakeLock' in navigator) + ' · visibility=' + document.visibilityState, 'debug');
+    var t = app.transport;
+    if (t && t.kind === 'usb') {
+      var info = t.info();
+      log('Порт: ' + t.describe() + ' · usbVendorId=' + info.usbVendorId + ' · usbProductId=' + info.usbProductId, 'debug');
+    } else {
+      log('Порт не открыт (' + (t ? t.kind : 'нет транспорта') + ')');
+    }
+    log('Настройки: ID ' + app.settings.ids.join(',') + ' · активные ' + app.settings.activeIds.join(',') +
+      ' · интервал ' + app.settings.intervalMs + ' мс · таймаут ' + app.settings.timeoutMs + ' мс');
+  });
+}
+
+function boot() {
+  cacheEls();
+  bindSettings();
+  bindButtons();
+  renderCards();
+  renderIdChips();
+  initChart();
+  updateDiagnostics();
+  tickUI();
+  setInterval(tickUI, 1000);
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && app.running && !app.wakeLock) requestWakeLock();
+  });
+  window.addEventListener('pagehide', function () {
+    if (app.wakeLock) { try { app.wakeLock.release(); } catch (e) { /* ignore */ } }
+  });
+
+  var params = new URLSearchParams(location.search);
+  var tests = runSelfTests();
+  var failed = tests.filter(function (t) { return !t.ok; });
+  console.log('[self-test] ' + (tests.length - failed.length) + '/' + tests.length + ' OK');
+  failed.forEach(function (f) { console.error('[self-test] FAIL ' + f.name + ': ' + f.error); });
+
+  if (failed.length) log('Self-test: ' + failed.length + ' проверок не прошло — подробности в консоли', 'err');
+  else log('Self-test протокола: ' + tests.length + ' проверок OK', 'debug');
+
+  if (params.has('selftest') || params.has('autotest')) {
+    el.selftestOut.hidden = false;
+    el.selftestOut.textContent = tests.map(function (t) {
+      return (t.ok ? 'PASS  ' : 'FAIL  ') + t.name + (t.ok ? '' : '  -> ' + t.error);
+    }).join('\n');
+    document.title = failed.length ? 'SELFTEST-FAIL' : 'SELFTEST-PASS';
+  }
+  if (params.has('autotest')) setTimeout(startAutotest, 60);
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+else boot();
+</script>
+</body>
+</html>
